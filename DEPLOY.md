@@ -1,0 +1,1 @@
+docker compose build had error on 3/3 with error: externally-managed-environment. Changed user to ROOT before **pip install**
