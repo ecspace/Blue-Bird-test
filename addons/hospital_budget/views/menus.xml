@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+
+    <menuitem id="menu_hospital_budget_root"
+              name="Hospital Budget"
+              sequence="85"
+              web_icon="hr,static/description/icon.png"/>
+
+    <menuitem id="menu_hospital_timesheet_my"
+              parent="menu_hospital_budget_root"
+              action="hospital_timesheet_action_my"
+              sequence="10"/>
+
+    <menuitem id="menu_hospital_timesheet_all"
+              parent="menu_hospital_budget_root"
+              action="hospital_timesheet_action"
+              sequence="20"
+              groups="hospital_budget.group_budget_head"/>
+
+    <menuitem id="menu_hospital_budget"
+              parent="menu_hospital_budget_root"
+              action="hospital_budget_action"
+              sequence="30"
+              groups="hospital_budget.group_budget_head"/>
+
+    <menuitem id="menu_hospital_budget_dashboard"
+              parent="menu_hospital_budget_root"
+              action="hospital_budget_dashboard_action"
+              sequence="40"
+              groups="hospital_budget.group_budget_head"/>
+
+</odoo>

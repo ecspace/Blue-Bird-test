@@ -1,0 +1,37 @@
+[project]
+name = "hospital-budget"
+version = "19.0.1.0.0"
+requires-python = ">=3.12"
+
+# Code quality: we want the strictest possible setup, no exceptions.
+
+[tool.ruff]
+line-length = 79
+target-version = "py312"
+preview = true
+
+[tool.ruff.lint]
+select = ["ALL"]
+ignore = []
+
+[tool.ruff.lint.flake8-quotes]
+inline-quotes = "single"
+
+[tool.ruff.lint.flake8-tidy-imports]
+ban-relative-imports = "all"
+
+[tool.ruff.lint.mccabe]
+max-complexity = 3
+
+[tool.ruff.lint.pylint]
+max-args = 3
+max-branches = 4
+max-returns = 1
+max-statements = 15
+
+[tool.ruff.format]
+quote-style = "double"
+
+[tool.mypy]
+python_version = "3.12"
+strict = true

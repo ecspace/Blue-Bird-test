@@ -1,0 +1,82 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+
+    <record id="hospital_budget_view_list" model="ir.ui.view">
+        <field name="name">hospital.budget.list</field>
+        <field name="model">hospital.budget</field>
+        <field name="arch" type="xml">
+            <list decoration-danger="remaining_amount &lt; 0">
+                <field name="name"/>
+                <field name="department_id"/>
+                <field name="date_from"/>
+                <field name="date_to"/>
+                <field name="currency_id" column_invisible="1"/>
+                <field name="amount" sum="Total"/>
+                <field name="spent_amount" sum="Total"/>
+                <field name="remaining_amount" sum="Total"/>
+                <field name="usage_percent" widget="progressbar"/>
+            </list>
+        </field>
+    </record>
+
+    <record id="hospital_budget_view_form" model="ir.ui.view">
+        <field name="name">hospital.budget.form</field>
+        <field name="model">hospital.budget</field>
+        <field name="arch" type="xml">
+            <form>
+                <sheet>
+                    <div class="oe_button_box" name="button_box">
+                        <button name="%(hospital_budget.hospital_timesheet_action)d" type="action"
+                                class="oe_stat_button" icon="fa-clock-o"
+                                context="{'search_default_budget_id': id}">
+                            <field name="timesheet_count" widget="statinfo" string="Timesheets"/>
+                        </button>
+                    </div>
+                    <div class="oe_title">
+                        <h1><field name="name" placeholder="e.g. Cardiology, November"/></h1>
+                    </div>
+                    <group>
+                        <group>
+                            <field name="department_id"/>
+                            <field name="date_from"/>
+                            <field name="date_to"/>
+                            <field name="company_id" groups="base.group_multi_company"/>
+                        </group>
+                        <group>
+                            <field name="currency_id" invisible="1"/>
+                            <field name="amount"/>
+                            <field name="spent_amount"/>
+                            <field name="remaining_amount"/>
+                            <field name="usage_percent" widget="progressbar"/>
+                            <field name="last_activity"/>
+                        </group>
+                    </group>
+                </sheet>
+                <chatter/>
+            </form>
+        </field>
+    </record>
+
+    <record id="hospital_budget_view_search" model="ir.ui.view">
+        <field name="name">hospital.budget.search</field>
+        <field name="model">hospital.budget</field>
+        <field name="arch" type="xml">
+            <search>
+                <field name="name"/>
+                <field name="department_id"/>
+                <filter name="overspent" string="Overspent" domain="[('remaining_amount', '&lt;', 0)]"/>
+                <filter name="filter_date_from" string="Period" date="date_from"/>
+                <group>
+                    <filter name="group_department" string="Department" context="{'group_by': 'department_id'}"/>
+                </group>
+            </search>
+        </field>
+    </record>
+
+    <record id="hospital_budget_action" model="ir.actions.act_window">
+        <field name="name">Budgets</field>
+        <field name="res_model">hospital.budget</field>
+        <field name="view_mode">list,form</field>
+    </record>
+
+</odoo>

@@ -1,0 +1,71 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+
+    <record id="res_groups_privilege_hospital_budget" model="res.groups.privilege">
+        <field name="name">Hospital Budget</field>
+        <field name="sequence">60</field>
+        <field name="category_id" ref="base.module_category_human_resources"/>
+    </record>
+
+    <record id="group_budget_head" model="res.groups">
+        <field name="name">Department Head</field>
+        <field name="privilege_id" ref="res_groups_privilege_hospital_budget"/>
+        <field name="implied_ids" eval="[(4, ref('base.group_user'))]"/>
+        <field name="comment">Sees the budget and the timesheets of their own department.</field>
+    </record>
+
+    <record id="group_budget_manager" model="res.groups">
+        <field name="name">Finance Manager</field>
+        <field name="privilege_id" ref="res_groups_privilege_hospital_budget"/>
+        <field name="implied_ids" eval="[(4, ref('group_budget_head'))]"/>
+        <field name="user_ids" eval="[(4, ref('base.user_admin'))]"/>
+        <field name="comment">Manages every budget and sees every timesheet.</field>
+    </record>
+
+    <data noupdate="1">
+
+        <!-- Staff: only their own timesheets -->
+        <record id="rule_hospital_timesheet_own" model="ir.rule">
+            <field name="name">Hospital timesheet: own timesheets</field>
+            <field name="model_id" ref="model_hospital_timesheet"/>
+            <field name="domain_force">[('employee_id.user_id', '=', user.id)]</field>
+            <field name="groups" eval="[(4, ref('base.group_user'))]"/>
+            <field name="perm_read" eval="True"/>
+            <field name="perm_write" eval="False"/>
+            <field name="perm_create" eval="False"/>
+            <field name="perm_unlink" eval="False"/>
+        </record>
+
+        <!-- Department heads: the timesheets of their department -->
+        <record id="rule_hospital_timesheet_department" model="ir.rule">
+            <field name="name">Hospital timesheet: department of the head</field>
+            <field name="model_id" ref="model_hospital_timesheet"/>
+            <field name="domain_force">[('department_id.manager_id.user_id', '=', user.id)]</field>
+            <field name="groups" eval="[(4, ref('group_budget_head'))]"/>
+        </record>
+
+        <record id="rule_hospital_timesheet_manager" model="ir.rule">
+            <field name="name">Hospital timesheet: everything for finance</field>
+            <field name="model_id" ref="model_hospital_timesheet"/>
+            <field name="domain_force">[(1, '=', 1)]</field>
+            <field name="groups" eval="[(4, ref('group_budget_manager'))]"/>
+        </record>
+
+        <!-- Department heads: the budget of their department -->
+        <record id="rule_hospital_budget_department" model="ir.rule">
+            <field name="name">Hospital budget: department of the head</field>
+            <field name="model_id" ref="model_hospital_budget"/>
+            <field name="domain_force">[('department_id.manager_id.user_id', '=', user.id)]</field>
+            <field name="groups" eval="[(4, ref('group_budget_head'))]"/>
+        </record>
+
+        <record id="rule_hospital_budget_manager" model="ir.rule">
+            <field name="name">Hospital budget: everything for finance</field>
+            <field name="model_id" ref="model_hospital_budget"/>
+            <field name="domain_force">[(1, '=', 1)]</field>
+            <field name="groups" eval="[(4, ref('group_budget_manager'))]"/>
+        </record>
+
+    </data>
+
+</odoo>

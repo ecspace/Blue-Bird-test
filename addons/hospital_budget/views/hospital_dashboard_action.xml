@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+
+    <record id="hospital_budget_dashboard_action" model="ir.actions.client">
+        <field name="name">Budget Dashboard</field>
+        <field name="tag">hospital_budget.dashboard</field>
+    </record>
+
+</odoo>

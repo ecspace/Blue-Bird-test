@@ -1,0 +1,6 @@
+id,name,model_id:id,group_id:id,perm_read,perm_write,perm_create,perm_unlink
+access_hospital_timesheet_user,hospital.timesheet.user,model_hospital_timesheet,base.group_user,1,1,1,1
+access_hospital_timesheet_manager,hospital.timesheet.manager,model_hospital_timesheet,group_budget_manager,1,1,1,1
+access_hospital_budget_user,hospital.budget.user,model_hospital_budget,base.group_user,1,0,0,0
+access_hospital_budget_head,hospital.budget.head,model_hospital_budget,group_budget_head,1,0,0,0
+access_hospital_budget_manager,hospital.budget.manager,model_hospital_budget,group_budget_manager,1,1,1,1

@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+
+    <record id="hr_employee_view_form_inherit_hospital_budget" model="ir.ui.view">
+        <field name="name">hr.employee.form.inherit.hospital.budget</field>
+        <field name="model">hr.employee</field>
+        <field name="inherit_id" ref="hr.view_employee_form"/>
+        <field name="arch" type="xml">
+            <xpath expr="//page[@name='hr_settings']" position="inside">
+                <group string="Hospital Budget" name="hospital_budget">
+                    <field name="hospital_hourly_rate"/>
+                </group>
+            </xpath>
+        </field>
+    </record>
+
+</odoo>
