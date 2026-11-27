@@ -13,11 +13,25 @@ services:
       timeout: 3s
       retries: 20
 
+  odoo-init:
+    build: .
+    depends_on:
+      db:
+        condition: service_healthy
+    volumes:
+      - ./addons:/mnt/extra-addons
+      - ./config/odoo.conf:/etc/odoo/odoo.conf:ro
+      - odoo-data:/var/lib/odoo
+    command: odoo -d hospital -i hospital_budget --stop-after-init
+    restart: "no"
+
   odoo:
     build: .
     depends_on:
       db:
         condition: service_healthy
+      odoo-init:
+        condition: service_completed_successfully
     volumes:
       - ./addons:/mnt/extra-addons
       - ./config/odoo.conf:/etc/odoo/odoo.conf:ro
