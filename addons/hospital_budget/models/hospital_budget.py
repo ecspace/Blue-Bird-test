@@ -40,13 +40,10 @@ class HospitalBudget(models.Model):
     timesheet_count = fields.Integer(compute="_compute_timesheet_count", store=True)
     last_activity = fields.Datetime(readonly=True, copy=False)
 
-    _sql_constraints = [
-        (
-            "date_check",
-            "CHECK(date_from <= date_to)",
-            "The start date of a budget must be before its end date.",
-        ),
-    ]
+    _date_check = models.Constraint(
+        "CHECK(date_from <= date_to)",
+        "The start date of a budget must be before its end date.",
+    )
 
     @api.depends("amount", "spent_amount")
     def _compute_remaining_amount(self):

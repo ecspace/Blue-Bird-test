@@ -38,18 +38,14 @@ class HospitalTimesheet(models.Model):
     external_id = fields.Char(string="Turnstile Event", index=True, copy=False)
     note = fields.Char()
 
-    _sql_constraints = [
-        (
-            "external_id_uniq",
-            "unique(external_id)",
-            "This turnstile event has already been imported.",
-        ),
-        (
-            "hours_range",
-            "CHECK(hours > 0 AND hours <= 24)",
-            "Hours must be between 0 and 24.",
-        ),
-    ]
+    _external_id_uniq = models.Constraint(
+        "unique(external_id)",
+        "This turnstile event has already been imported.",
+    )
+    _hours_range = models.Constraint(
+        "CHECK(hours > 0 AND hours <= 24)",
+        "Hours must be between 0 and 24.",
+    )
 
     def name_get(self):
         """Display timesheets as ``<Employee> / <date> / <hours>h``."""
