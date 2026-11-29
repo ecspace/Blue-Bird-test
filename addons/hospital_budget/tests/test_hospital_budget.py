@@ -80,6 +80,24 @@ class TestHospitalBudget(TransactionCase):
         self.assertFalse(timesheet.budget_id)
         self.assertEqual(self.budget.spent_amount, 0.0)
 
+    def test_budget_created_or_moved_later_reassigns_timesheets(self):
+        early = self._timesheet(2, day=date(2027, 3, 1))  # no 2027 budget yet
+        self.assertFalse(early.budget_id)
+        budget_2027 = self.env["hospital.budget"].create(
+            {
+                "name": "Cardiology 2027",
+                "department_id": self.cardiology.id,
+                "date_from": date(2027, 1, 1),
+                "date_to": date(2027, 12, 31),
+                "amount": 1000.0,
+            }
+        )
+        self.assertEqual(early.budget_id, budget_2027)
+        self.assertEqual(budget_2027.spent_amount, 200.0)
+        budget_2027.date_from = date(2027, 6, 1)  # period no longer covers it
+        self.assertFalse(early.budget_id)
+        self.assertEqual(budget_2027.spent_amount, 0.0)
+
     # ------------------------------------------------------------------
     # Rate and department frozen at entry (spec 2, 3)
     # ------------------------------------------------------------------

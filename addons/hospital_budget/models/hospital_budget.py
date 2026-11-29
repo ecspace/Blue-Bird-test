@@ -161,7 +161,9 @@ class HospitalBudget(models.Model):
     def create(self, vals_list):
         for vals in vals_list:
             self._check_dates_order(vals.get("date_from"), vals.get("date_to"))
-        return super().create(vals_list)
+        budgets = super().create(vals_list)
+        budgets._reassign_timesheets()
+        return budgets
 
     def write(self, vals):
         if "date_from" in vals or "date_to" in vals:
@@ -171,9 +173,40 @@ class HospitalBudget(models.Model):
                     vals.get("date_to", budget.date_to),
                 )
         res = super().write(vals)
+        if {"department_id", "date_from", "date_to"} & vals.keys():
+            self._reassign_timesheets()
         if "amount" in vals:
             self._schedule_exhaustion_check()
         return res
+
+    def _reassign_timesheets(self):
+        """Re-attach timesheets when a budget appears or its changes.
+
+        A timesheet's budget_id depends on its own department and date only,
+        so creating a budget later, or moving its period, would otherwise
+        leave timesheets without budget or attached to a budget whose period
+        no longer covers them.
+        """
+        domain = Domain("budget_id", "in", self.ids)
+        for budget in self:
+            domain |= Domain(
+                [
+                    ("budget_id", "=", False),
+                    ("department_id", "=", budget.department_id.id),
+                    ("date", ">=", budget.date_from),
+                    ("date", "<=", budget.date_to),
+                ]
+            )
+        Timesheet = self.env["hospital.timesheet"]
+        timesheets = Timesheet.search(domain)
+        budgets_before = timesheets.budget_id
+        # modified() first, while the cache still holds the old budget, so the
+        # spending of the budgets the timesheets leave is invalidated; then
+        # mark budget_id for recomputation (the new budget is invalidated
+        # when the new value is assigned)
+        timesheets.modified(["budget_id"])
+        self.env.add_to_compute(Timesheet._fields["budget_id"], timesheets)
+        Timesheet._notify_budgets(self | budgets_before | timesheets.budget_id)
 
     # ------------------------------------------------------------------
     # Exhaustion notification (spec 5)
