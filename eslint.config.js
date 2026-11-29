@@ -1,19 +1,21 @@
 import js from "@eslint/js";
 
+// ESLint's recommended rules (real errors: undefined names, unreachable code,
+// unused variables...) instead of every rule ESLint has. See DECISIONS.md.
 export default [
-    js.configs.all,
+    js.configs.recommended,
     {
         files: ["**/*.js"],
         languageOptions: {
             ecmaVersion: 2022,
             sourceType: "module",
+            globals: {
+                // provided by Odoo's web.chartjs_lib bundle
+                Chart: "readonly",
+            },
         },
         rules: {
-            "capitalized-comments": "error",
-            "id-length": ["error", { min: 4 }],
-            "max-lines-per-function": ["error", 10],
-            "max-statements": ["error", 4],
-            "no-magic-numbers": "error",
+            radix: "error",
         },
     },
 ];

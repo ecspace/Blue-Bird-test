@@ -3,35 +3,58 @@ name = "hospital-budget"
 version = "19.0.1.0.0"
 requires-python = ">=3.12"
 
-# Code quality: we want the strictest possible setup, no exceptions.
+# Lint rules chosen for an Odoo module: catch real bugs, security issues and
+# outdated syntax, without fighting Odoo's own conventions. See DECISIONS.md.
 
 [tool.ruff]
-line-length = 79
+line-length = 100
 target-version = "py312"
-preview = true
 
 [tool.ruff.lint]
-select = ["ALL"]
-ignore = []
+select = [
+    "E", "W",  # pycodestyle
+    "F",       # pyflakes: undefined names, unused imports/variables
+    "I",       # import order
+    "B",       # bugbear: likely bugs
+    "UP",      # pyupgrade: outdated syntax
+    "S",       # bandit: security
+    "C4",      # comprehensions
+    "SIM",     # simplifications
+    "PIE",     # misc. lints
+    "PLE",     # pylint errors
+    "PLW",     # pylint warnings
+    "RUF",     # ruff-specific
+    "T20",     # print
+    "N",       # naming
+]
+ignore = [
+    "RUF012",  # Odoo class attributes (_inherit = [...]) are lists by design
+    "N806",    # Odoo convention: Model = self.env["model"] inside functions
+]
 
-[tool.ruff.lint.flake8-quotes]
-inline-quotes = "single"
+[tool.ruff.lint.per-file-ignores]
+"**/__init__.py" = ["F401"]       # Odoo imports submodules to register the models
+"**/__manifest__.py" = ["B018"]   # the manifest is a bare dict expression
+"**/tests/*" = [
+    "S101",   # assert
+    "S311",   # random names for test records, not cryptography
+    "N802",   # unittest API names (setUpClass, cleanUpClass)
+]
+"tools/*" = [
+    "T20",    # a command-line script prints its report
+    "S310",   # urlopen of the URL given on the command line
+    "S311",   # random run ids
+    "RUF100", # the script's own noqa comments target other linters
+]
 
-[tool.ruff.lint.flake8-tidy-imports]
-ban-relative-imports = "all"
-
-[tool.ruff.lint.mccabe]
-max-complexity = 3
-
-[tool.ruff.lint.pylint]
-max-args = 3
-max-branches = 4
-max-returns = 1
-max-statements = 15
+[tool.ruff.lint.isort]
+known-first-party = ["odoo"]
 
 [tool.ruff.format]
 quote-style = "double"
 
-[tool.mypy]
-python_version = "3.12"
-strict = true
+[tool.codespell]
+# skip camelCase identifiers (assertIn, searchRead, budgetId): they are code,
+# not English words. Literal TOML string: no escaping of the regex.
+ignore-regex = '\b[a-z]+[A-Z][A-Za-z]*\b'
+skip = "package-lock.json,*.csv"
