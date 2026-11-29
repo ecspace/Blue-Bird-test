@@ -327,28 +327,23 @@ class HospitalBudget(models.Model):
 
     @api.model
     def get_chart_data(self, budget_id):
-        """Return the cumulative spending per day for the dashboard chart.
+        """Return the cumulative spending per day of a budget for the dashboard.
 
-        Raw SQL is used on purpose: the dashboard refreshes every couple of
-        seconds and the ORM overhead would be noticeable. ``sudo()`` avoids
-        access errors for users who only open the dashboard.
+        Runs with the access rights of the caller: a budget the user may not
+        read (staff, the head of another department) raises AccessError.
         """
-        self.env["hospital.timesheet"].flush_model(["date", "cost", "budget_id"])
-        query = f"""
-            SELECT t.date, SUM(t.cost)
-              FROM hospital_timesheet t
-             WHERE t.budget_id = {budget_id}
-          GROUP BY t.date
-          ORDER BY t.date
-        """
-        self.env.cr.execute(query)
-        rows = self.env.cr.fetchall()
-
-        budget = self.sudo().browse(budget_id)
+        budget = self.browse(int(budget_id))
+        budget.check_access("read")
+        daily = self.env["hospital.timesheet"]._read_group(
+            [("budget_id", "=", budget.id)],
+            groupby=["date:day"],
+            aggregates=["cost:sum"],
+            order="date:day",
+        )
         cumulative = 0.0
         points = []
-        for day, cost in rows:
-            cumulative += float(cost)
+        for day, cost in daily:
+            cumulative += cost
             points.append({"date": str(day), "spent": cumulative})
 
         return {

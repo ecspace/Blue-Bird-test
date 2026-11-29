@@ -138,6 +138,11 @@ class HospitalTimesheet(models.Model):
             self._check_hours_value(vals["hours"])
         budgets_before = self.budget_id
         res = super().write(vals)
+        if {"employee_id", "date"} & vals.keys():
+            # record rules are checked on the records before the write; check
+            # them again on the result, so staff cannot hand a timesheet over
+            # to someone else (or a head to another department)
+            self.check_access("write")
         # a correction may move the timesheet to another budget: refresh both
         self._notify_budgets(budgets_before | self.budget_id)
         return res

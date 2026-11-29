@@ -29,50 +29,42 @@
         <field name="comment">May import the timesheets of every employee through /hospital/api/timesheets. Grants nothing else.</field>
     </record>
 
-    <data noupdate="1">
+    <!-- Staff: only their own timesheets -->
+    <record id="rule_hospital_timesheet_own" model="ir.rule">
+        <field name="name">Hospital timesheet: own timesheets</field>
+        <field name="model_id" ref="model_hospital_timesheet"/>
+        <field name="domain_force">[('employee_id.user_id', '=', user.id)]</field>
+        <field name="groups" eval="[(4, ref('base.group_user'))]"/>
+    </record>
 
-        <!-- Staff: only their own timesheets -->
-        <record id="rule_hospital_timesheet_own" model="ir.rule">
-            <field name="name">Hospital timesheet: own timesheets</field>
-            <field name="model_id" ref="model_hospital_timesheet"/>
-            <field name="domain_force">[('employee_id.user_id', '=', user.id)]</field>
-            <field name="groups" eval="[(4, ref('base.group_user'))]"/>
-            <field name="perm_read" eval="True"/>
-            <field name="perm_write" eval="False"/>
-            <field name="perm_create" eval="False"/>
-            <field name="perm_unlink" eval="False"/>
-        </record>
+    <!-- Department heads: the timesheets of their department -->
+    <record id="rule_hospital_timesheet_department" model="ir.rule">
+        <field name="name">Hospital timesheet: department of the head</field>
+        <field name="model_id" ref="model_hospital_timesheet"/>
+        <field name="domain_force">[('department_id.manager_id.user_id', '=', user.id)]</field>
+        <field name="groups" eval="[(4, ref('group_budget_head'))]"/>
+    </record>
 
-        <!-- Department heads: the timesheets of their department -->
-        <record id="rule_hospital_timesheet_department" model="ir.rule">
-            <field name="name">Hospital timesheet: department of the head</field>
-            <field name="model_id" ref="model_hospital_timesheet"/>
-            <field name="domain_force">[('department_id.manager_id.user_id', '=', user.id)]</field>
-            <field name="groups" eval="[(4, ref('group_budget_head'))]"/>
-        </record>
+    <record id="rule_hospital_timesheet_manager" model="ir.rule">
+        <field name="name">Hospital timesheet: everything for finance</field>
+        <field name="model_id" ref="model_hospital_timesheet"/>
+        <field name="domain_force">[(1, '=', 1)]</field>
+        <field name="groups" eval="[(4, ref('group_budget_manager'))]"/>
+    </record>
 
-        <record id="rule_hospital_timesheet_manager" model="ir.rule">
-            <field name="name">Hospital timesheet: everything for finance</field>
-            <field name="model_id" ref="model_hospital_timesheet"/>
-            <field name="domain_force">[(1, '=', 1)]</field>
-            <field name="groups" eval="[(4, ref('group_budget_manager'))]"/>
-        </record>
+    <!-- Department heads: the budget of their department -->
+    <record id="rule_hospital_budget_department" model="ir.rule">
+        <field name="name">Hospital budget: department of the head</field>
+        <field name="model_id" ref="model_hospital_budget"/>
+        <field name="domain_force">[('department_id.manager_id.user_id', '=', user.id)]</field>
+        <field name="groups" eval="[(4, ref('group_budget_head'))]"/>
+    </record>
 
-        <!-- Department heads: the budget of their department -->
-        <record id="rule_hospital_budget_department" model="ir.rule">
-            <field name="name">Hospital budget: department of the head</field>
-            <field name="model_id" ref="model_hospital_budget"/>
-            <field name="domain_force">[('department_id.manager_id.user_id', '=', user.id)]</field>
-            <field name="groups" eval="[(4, ref('group_budget_head'))]"/>
-        </record>
-
-        <record id="rule_hospital_budget_manager" model="ir.rule">
-            <field name="name">Hospital budget: everything for finance</field>
-            <field name="model_id" ref="model_hospital_budget"/>
-            <field name="domain_force">[(1, '=', 1)]</field>
-            <field name="groups" eval="[(4, ref('group_budget_manager'))]"/>
-        </record>
-
-    </data>
+    <record id="rule_hospital_budget_manager" model="ir.rule">
+        <field name="name">Hospital budget: everything for finance</field>
+        <field name="model_id" ref="model_hospital_budget"/>
+        <field name="domain_force">[(1, '=', 1)]</field>
+        <field name="groups" eval="[(4, ref('group_budget_manager'))]"/>
+    </record>
 
 </odoo>

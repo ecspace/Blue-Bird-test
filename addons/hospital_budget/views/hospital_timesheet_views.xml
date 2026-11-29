@@ -13,7 +13,7 @@
                 <field name="currency_id" column_invisible="1"/>
                 <field name="hourly_rate" optional="hide"/>
                 <field name="cost" sum="Total"/>
-                <field name="budget_id" optional="show"/>
+                <field name="budget_id" groups="hospital_budget.group_budget_head" optional="show"/>
                 <field name="external_id" optional="hide"/>
             </list>
         </field>
@@ -36,7 +36,7 @@
                             <field name="currency_id" invisible="1"/>
                             <field name="hourly_rate"/>
                             <field name="cost"/>
-                            <field name="budget_id"/>
+                            <field name="budget_id" groups="hospital_budget.group_budget_head"/>
                             <field name="external_id"/>
                         </group>
                     </group>
@@ -53,7 +53,7 @@
             <search>
                 <field name="employee_id"/>
                 <field name="department_id"/>
-                <field name="budget_id"/>
+                <field name="budget_id" groups="hospital_budget.group_budget_head"/>
                 <filter name="my_timesheets" string="My Timesheets"
                         domain="[('employee_id.user_id', '=', uid)]"/>
                 <filter name="filter_date" string="Date" date="date"/>
