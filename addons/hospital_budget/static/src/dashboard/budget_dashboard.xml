@@ -4,23 +4,21 @@
     <t t-name="hospital_budget.BudgetDashboard">
         <Layout display="display" className="'o_hospital_budget_dashboard'">
             <div class="p-3">
-                <select class="form-select w-auto" t-on-change="onBudgetChange">
-                    <t t-foreach="state.budgets" t-as="budget" t-key="budget.id">
-                        <option t-att-value="budget.id"
-                                t-att-selected="budget.id === state.budgetId"
-                                t-esc="budget.name"/>
-                    </t>
-                </select>
+                <div t-if="!state.budgets.length" class="text-muted">No budget to show.</div>
+                <t t-else="">
+                    <select class="form-select w-auto" t-on-change="onBudgetChange">
+                        <t t-foreach="state.budgets" t-as="budget" t-key="budget.id">
+                            <option t-att-value="budget.id"
+                                    t-att-selected="budget.id === state.budgetId"
+                                    t-esc="budget.name"/>
+                        </t>
+                    </select>
 
-                <div t-if="state.data" class="d-flex gap-4 my-3 fs-5">
-                    <div>Budget: <t t-esc="state.data.currency"/> <t t-esc="state.data.amount.toFixed(2)"/></div>
-                    <div>Spent: <t t-esc="state.data.currency"/> <t t-esc="state.data.spent.toFixed(2)"/></div>
-                </div>
-
-                <div t-if="state.lastEvent" class="text-muted small mb-2">
-                    Last update: <t t-esc="state.lastEvent.employee"/>,
-                    <t t-esc="state.lastEvent.hours"/> h × <t t-esc="state.lastEvent.hourly_rate"/>
-                </div>
+                    <div t-if="state.data" class="d-flex gap-4 my-3 fs-5">
+                        <div>Budget: <t t-esc="state.data.currency"/> <t t-esc="state.data.amount.toFixed(2)"/></div>
+                        <div>Spent: <t t-esc="state.data.currency"/> <t t-esc="state.data.spent.toFixed(2)"/></div>
+                    </div>
+                </t>
 
                 <div class="o_hospital_budget_chart">
                     <canvas t-ref="chart"/>

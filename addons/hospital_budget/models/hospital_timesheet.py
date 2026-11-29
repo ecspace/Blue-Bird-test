@@ -1,8 +1,8 @@
 from odoo import _, api, fields, models
 from odoo.exceptions import ValidationError
 
-# Bus channel the dashboards listen to
-BUDGET_CHANNEL = "hospital_budget"
+# Bus notification the dashboards listen to
+BUDGET_UPDATED = "hospital_budget/updated"
 
 
 class HospitalTimesheet(models.Model):
@@ -159,16 +159,23 @@ class HospitalTimesheet(models.Model):
 
     @api.model
     def _notify_budgets(self, budgets):
-        """Tell the open dashboards which budgets changed.
+        """Tell the open dashboards which budgets changed (spec 7).
 
-        Only the budget id is sent: the dashboard reloads the chart itself,
-        with the access rights of its user. bus.bus stores the notification
-        on commit and sends it after the commit, so a rolled-back timesheet is
-        never announced. It also schedules the exhaustion check of the
-        budgets (spec 5).
+        The notification goes only to the users who may see the budget
+        (spec 8): the finance group and the head of the budget's department.
+        Every web client is already subscribed to the channels of its groups
+        and of its partner, so no extra channel is needed. Only the budget id
+        is sent: the dashboard reloads the chart itself, with the access
+        rights of its user. bus.bus stores the notification on commit and
+        sends it after the commit, so a rolled-back timesheet is never
+        announced. It also schedules the exhaustion check of the budgets
+        (spec 5).
         """
-        for budget in budgets:
-            self.env["bus.bus"]._sendone(
-                BUDGET_CHANNEL, "hospital_budget/updated", {"budget_id": budget.id}
-            )
+        finance = self.env.ref("hospital_budget.group_budget_manager")
+        # sudo: staff saving a timesheet may not read who heads the department
+        for budget in budgets.sudo():
+            message = {"budget_id": budget.id}
+            finance._bus_send(BUDGET_UPDATED, message)
+            head = budget.department_id.manager_id.user_id.partner_id
+            head._bus_send(BUDGET_UPDATED, message)
         budgets._schedule_exhaustion_check()
