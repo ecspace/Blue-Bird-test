@@ -18,6 +18,7 @@ Hospital Budget
     "data": [
         "security/hospital_budget_security.xml",
         "security/ir.model.access.csv",
+        "data/hospital_budget_cron.xml",
         "views/hospital_timesheet_views.xml",
         "views/hospital_budget_views.xml",
         "views/hr_employee_views.xml",

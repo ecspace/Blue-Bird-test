@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+
+    <!-- Safety net for the post-commit exhaustion check -->
+    <record id="ir_cron_hospital_budget_exhaustion" model="ir.cron">
+        <field name="name">Hospital Budget: notify exhausted budgets</field>
+        <field name="model_id" ref="model_hospital_budget"/>
+        <field name="state">code</field>
+        <field name="code">model._cron_check_exhaustion()</field>
+        <field name="interval_number">10</field>
+        <field name="interval_type">minutes</field>
+    </record>
+
+</odoo>

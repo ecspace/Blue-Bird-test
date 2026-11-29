@@ -159,9 +159,11 @@ class HospitalTimesheet(models.Model):
         Only the budget id is sent: the dashboard reloads the chart itself,
         with the access rights of its user. bus.bus stores the notification
         on commit and sends it after the commit, so a rolled-back timesheet is
-        never announced.
+        never announced. It also schedules the exhaustion check of the
+        budgets (spec 5).
         """
         for budget in budgets:
             self.env["bus.bus"]._sendone(
                 BUDGET_CHANNEL, "hospital_budget/updated", {"budget_id": budget.id}
             )
+        budgets._schedule_exhaustion_check()
