@@ -75,6 +75,31 @@ class HospitalBudget(models.Model):
                     _("Budgets of the same department cannot overlap: %s", overlapping.name)
                 )
 
+    @api.model
+    def _check_dates_order(self, date_from, date_to):
+        """Same reason as _check_hours_value: readable error before the DB CHECK."""
+        date_from = fields.Date.to_date(date_from)
+        date_to = fields.Date.to_date(date_to)
+        if date_from and date_to and date_from > date_to:
+            raise ValidationError(
+                _("The start date of a budget must be before its end date.")
+            )
+
+    @api.model_create_multi
+    def create(self, vals_list):
+        for vals in vals_list:
+            self._check_dates_order(vals.get("date_from"), vals.get("date_to"))
+        return super().create(vals_list)
+
+    def write(self, vals):
+        if "date_from" in vals or "date_to" in vals:
+            for budget in self:
+                self._check_dates_order(
+                    vals.get("date_from", budget.date_from),
+                    vals.get("date_to", budget.date_to),
+                )
+        return super().write(vals)
+
     # DO NOT REMOVE. This is not dead code: it reproduces the concurrency
     # problem seen in production (timesheets piling up on the budget during a
     # shift change). Without it the issue cannot be reproduced locally.

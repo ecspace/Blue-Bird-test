@@ -72,12 +72,27 @@ class HospitalTimesheet(models.Model):
         for timesheet in self:
             timesheet.cost = timesheet.hours * timesheet.hourly_rate
 
+    @api.model
+    def _check_hours_value(self, hours):
+        """Reject impossible hours with a readable error.
+
+        On create Odoo runs the INSERT before @api.constrains, so the DB CHECK
+        would fire first and server-side callers would get a raw psycopg2
+        error instead of a ValidationError. The DB CHECK stays as the last
+        line of defence.
+        """
+        if hours is not None and not 0 < hours <= 24:
+            raise ValidationError(_("Hours must be between 0 and 24."))
+
     # ------------------------------------------------------------------
     # CRUD
     # ------------------------------------------------------------------
 
     @api.model_create_multi
     def create(self, vals_list):
+        for vals in vals_list:
+            self._check_hours_value(vals.get("hours"))
+
         timesheets = super().create(vals_list)
         for timesheet in timesheets:
             if timesheet.budget_id:
@@ -85,6 +100,9 @@ class HospitalTimesheet(models.Model):
         return timesheets
 
     def write(self, vals):
+        if "hours" in vals:
+            self._check_hours_value(vals["hours"])
+
         res = super().write(vals)
         # Keep the budget in sync when the hours are corrected
         if "hours" in vals:
