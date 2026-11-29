@@ -52,7 +52,7 @@ class TurnstileController(http.Controller):
         valid = []
         for entry in entries:
             if not isinstance(entry, dict) or any(key not in entry for key in ENTRY_KEYS):
-                fail(entry, "missing keys, expected %s" % ", ".join(ENTRY_KEYS))
+                fail(entry, f"missing keys, expected {', '.join(ENTRY_KEYS)}")
             else:
                 valid.append(entry)
 
@@ -73,7 +73,7 @@ class TurnstileController(http.Controller):
                 continue
             employee = employees.get(str(entry["badge"]))
             if not employee:
-                fail(entry, "unknown badge %s" % entry["badge"])
+                fail(entry, f"unknown badge {entry['badge']}")
                 continue
             try:
                 with request.env.cr.savepoint():

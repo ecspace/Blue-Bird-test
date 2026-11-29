@@ -97,7 +97,7 @@ export class BudgetDashboard extends Component {
     }
 
     onBudgetChange(ev) {
-        this.state.budgetId = parseInt(ev.target.value);
+        this.state.budgetId = parseInt(ev.target.value, 10);
         this.refresh();
     }
 
