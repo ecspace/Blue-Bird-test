@@ -1,1 +1,1 @@
-from . import test_hospital_budget
+from . import test_concurrency, test_hospital_budget
