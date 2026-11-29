@@ -4,6 +4,7 @@ from psycopg2 import IntegrityError
 
 from odoo.exceptions import UserError
 from odoo.tests import TransactionCase, new_test_user, tagged
+from odoo.tests.common import freeze_time
 from odoo.tools import mute_logger
 
 
@@ -146,6 +147,16 @@ class TestHospitalBudget(TransactionCase):
         self.assertEqual(timesheet.employee_id, self.employee)
         self.assertEqual(timesheet.sudo().cost, 300.0)
         self.assertEqual(timesheet.sudo().budget_id, self.budget)
+
+    def test_date_defaults_to_today_not_to_server_start(self):
+        with freeze_time("2026-03-05"):
+            timesheet = self.env["hospital.timesheet"].create(
+                {"employee_id": self.employee.id, "hours": 1}
+            )
+        self.assertEqual(timesheet.date, date(2026, 3, 5))
+
+    def test_display_name(self):
+        self.assertEqual(self._timesheet(8).display_name, "Nurse Test / 2026-03-02 / 8h")
 
     # ------------------------------------------------------------------
     # Validation

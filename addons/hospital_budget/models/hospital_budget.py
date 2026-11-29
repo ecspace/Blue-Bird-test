@@ -176,7 +176,7 @@ class HospitalBudget(models.Model):
         return res
 
     def _reassign_timesheets(self):
-        """Re-attach timesheets when a budget appears or its changes.
+        """Re-attach timesheets when a budget appears or its department or period changes.
 
         A timesheet's budget_id depends on its own department and date only,
         so creating a budget later, or moving its period, would otherwise

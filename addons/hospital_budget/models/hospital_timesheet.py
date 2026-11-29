@@ -30,7 +30,9 @@ class HospitalTimesheet(models.Model):
         store=True,
         index=True,
     )
-    date = fields.Date(required=True, default=fields.Date.today())
+    # context_today, not today(): a call here would be evaluated once, when the
+    # server starts, and every new timesheet would get that same date
+    date = fields.Date(required=True, default=fields.Date.context_today)
     hours = fields.Float(required=True)
     hourly_rate = fields.Float(string="Hourly Rate", compute="_compute_hourly_rate", store=True)
     budget_id = fields.Many2one(
@@ -51,9 +53,16 @@ class HospitalTimesheet(models.Model):
         "Hours must be between 0 and 24.",
     )
 
-    def name_get(self):
-        """Display timesheets as ``<Employee> / <date> / <hours>h``."""
-        return [(ts.id, f"{ts.employee_id.name} / {ts.date} / {ts.hours:g}h") for ts in self]
+    @api.depends("employee_id", "date", "hours")
+    def _compute_display_name(self):
+        """Display timesheets as ``<Employee> / <date> / <hours>h``.
+
+        Odoo 17+ no longer calls name_get(); display_name is the API.
+        """
+        for timesheet in self:
+            timesheet.display_name = (
+                f"{timesheet.employee_id.name} / {timesheet.date} / {timesheet.hours:g}h"
+            )
 
     # ------------------------------------------------------------------
     # Computes

@@ -7,11 +7,13 @@ Hospital Budget
 
 * Payroll budgets per hospital department and period
 * Staff timesheets are costed with the employee's hourly rate
-* The spent amount of a budget is updated instantly with every timesheet
+* The spent amount of a budget is the sum of its timesheets, exact at any moment
+* Finance is notified once when a budget is exhausted
 * Turnstile integration: batch import endpoint
 * Real-time spending chart over websockets
     """,
     "version": "19.0.1.0.0",
+    "author": "ecspace",
     "category": "Human Resources",
     "license": "LGPL-3",
     "depends": ["hr", "mail", "bus", "web"],
