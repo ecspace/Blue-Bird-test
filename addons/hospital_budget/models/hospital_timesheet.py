@@ -32,9 +32,7 @@ class HospitalTimesheet(models.Model):
     )
     date = fields.Date(required=True, default=fields.Date.today())
     hours = fields.Float(required=True)
-    hourly_rate = fields.Float(
-        string="Hourly Rate", compute="_compute_hourly_rate", store=True
-    )
+    hourly_rate = fields.Float(string="Hourly Rate", compute="_compute_hourly_rate", store=True)
     budget_id = fields.Many2one(
         "hospital.budget", compute="_compute_budget_id", store=True, index=True
     )

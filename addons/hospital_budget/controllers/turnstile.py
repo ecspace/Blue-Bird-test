@@ -61,7 +61,9 @@ class TurnstileController(http.Controller):
         badges = {str(entry["badge"]) for entry in valid}
         employees = {
             employee.barcode: employee
-            for employee in request.env["hr.employee"].sudo().search([("barcode", "in", list(badges))])
+            for employee in request.env["hr.employee"]
+            .sudo()
+            .search([("barcode", "in", list(badges))])
         }
 
         for entry in valid:
@@ -94,8 +96,13 @@ class TurnstileController(http.Controller):
 
         result["failed"] = len(result["errors"])
         if result["errors"]:
-            _logger.warning("Turnstile import: %d entries rejected: %s",
-                            result["failed"], result["errors"])
-        _logger.info("Turnstile import: %d created, %d skipped, %d failed",
-                     result["created"], result["skipped"], result["failed"])
+            _logger.warning(
+                "Turnstile import: %d entries rejected: %s", result["failed"], result["errors"]
+            )
+        _logger.info(
+            "Turnstile import: %d created, %d skipped, %d failed",
+            result["created"],
+            result["skipped"],
+            result["failed"],
+        )
         return result

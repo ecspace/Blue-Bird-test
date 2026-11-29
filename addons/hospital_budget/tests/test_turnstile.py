@@ -77,7 +77,9 @@ class TestTurnstileImport(HttpCase):
         self.assertEqual(result["created"], 1)
         self.assertEqual(result["failed"], 3)
         self.assertEqual([e["event_id"] for e in result["errors"]], ["E-7", "E-5", "E-6"])
-        self.assertEqual(self._timesheets(["E-4", "E-5", "E-6", "E-7"]).mapped("external_id"), ["E-4"])
+        self.assertEqual(
+            self._timesheets(["E-4", "E-5", "E-6", "E-7"]).mapped("external_id"), ["E-4"]
+        )
 
     def test_plain_user_cannot_import(self):
         with self.assertRaises(JsonRpcException) as error:

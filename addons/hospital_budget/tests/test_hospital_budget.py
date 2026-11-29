@@ -175,13 +175,21 @@ class TestHospitalBudget(TransactionCase):
 
     def test_turnstile_event_imported_once(self):
         self.env["hospital.timesheet"].create(
-            {"employee_id": self.employee.id, "date": date(2026, 3, 5), "hours": 1,
-             "external_id": "T-1"}
+            {
+                "employee_id": self.employee.id,
+                "date": date(2026, 3, 5),
+                "hours": 1,
+                "external_id": "T-1",
+            }
         )
         with mute_logger("odoo.sql_db"), self.assertRaises(IntegrityError), self.cr.savepoint():
             self.env["hospital.timesheet"].create(
-                {"employee_id": self.employee.id, "date": date(2026, 3, 6), "hours": 1,
-                 "external_id": "T-1"}
+                {
+                    "employee_id": self.employee.id,
+                    "date": date(2026, 3, 6),
+                    "hours": 1,
+                    "external_id": "T-1",
+                }
             )
 
     # ------------------------------------------------------------------

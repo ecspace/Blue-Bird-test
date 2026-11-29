@@ -52,9 +52,7 @@ class HospitalBudget(models.Model):
         compute_sudo=True,
         search="_search_remaining_amount",
     )
-    usage_percent = fields.Float(
-        string="Usage (%)", compute="_compute_spending", compute_sudo=True
-    )
+    usage_percent = fields.Float(string="Usage (%)", compute="_compute_spending", compute_sudo=True)
     timesheet_ids = fields.One2many("hospital.timesheet", "budget_id", string="Timesheets")
     timesheet_count = fields.Integer(compute="_compute_spending", compute_sudo=True)
     last_activity = fields.Datetime(readonly=True, copy=False)
@@ -153,9 +151,7 @@ class HospitalBudget(models.Model):
         date_from = fields.Date.to_date(date_from)
         date_to = fields.Date.to_date(date_to)
         if date_from and date_to and date_from > date_to:
-            raise ValidationError(
-                _("The start date of a budget must be before its end date.")
-            )
+            raise ValidationError(_("The start date of a budget must be before its end date."))
 
     @api.model_create_multi
     def create(self, vals_list):
@@ -277,7 +273,9 @@ class HospitalBudget(models.Model):
             _logger.info("Exhaustion of budgets %s is being checked concurrently", self.ids)
             return
         self.invalidate_recordset(["exhausted_notified"])
-        self.browse([budget_id for budget_id, exhausted in changed if exhausted])._notify_exhausted()
+        self.browse(
+            [budget_id for budget_id, exhausted in changed if exhausted]
+        )._notify_exhausted()
 
     def _notify_exhausted(self):
         finance = self.env.ref("hospital_budget.group_budget_manager").all_user_ids.partner_id

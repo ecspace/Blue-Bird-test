@@ -12,7 +12,9 @@ class TestAccess(TransactionCase):
     def setUpClass(cls):
         super().setUpClass()
         cls.nurse = new_test_user(cls.env, login="acc_nurse", groups="base.group_user")
-        cls.head = new_test_user(cls.env, login="acc_head", groups="hospital_budget.group_budget_head")
+        cls.head = new_test_user(
+            cls.env, login="acc_head", groups="hospital_budget.group_budget_head"
+        )
         cls.finance = new_test_user(
             cls.env, login="acc_finance", groups="hospital_budget.group_budget_manager"
         )
@@ -20,13 +22,21 @@ class TestAccess(TransactionCase):
         cls.other = cls.env["hr.department"].create({"name": "Other ward"})
         Employee = cls.env["hr.employee"]
         head_employee = Employee.create(
-            {"name": "Head", "department_id": cls.ward.id, "user_id": cls.head.id,
-             "hospital_hourly_rate": 300}
+            {
+                "name": "Head",
+                "department_id": cls.ward.id,
+                "user_id": cls.head.id,
+                "hospital_hourly_rate": 300,
+            }
         )
         cls.ward.manager_id = head_employee
         cls.nurse_employee = Employee.create(
-            {"name": "Nurse", "department_id": cls.ward.id, "user_id": cls.nurse.id,
-             "hospital_hourly_rate": 100}
+            {
+                "name": "Nurse",
+                "department_id": cls.ward.id,
+                "user_id": cls.nurse.id,
+                "hospital_hourly_rate": 100,
+            }
         )
         cls.colleague = Employee.create(
             {"name": "Colleague", "department_id": cls.ward.id, "hospital_hourly_rate": 150}
@@ -36,7 +46,9 @@ class TestAccess(TransactionCase):
         )
         Budget = cls.env["hospital.budget"]
         period = {"date_from": date(2026, 1, 1), "date_to": date(2026, 12, 31), "amount": 10000}
-        cls.ward_budget = Budget.create({"name": "Ward 2026", "department_id": cls.ward.id, **period})
+        cls.ward_budget = Budget.create(
+            {"name": "Ward 2026", "department_id": cls.ward.id, **period}
+        )
         cls.other_budget = Budget.create(
             {"name": "Other 2026", "department_id": cls.other.id, **period}
         )
@@ -73,7 +85,9 @@ class TestAccess(TransactionCase):
         own.hours = 3
         own.unlink()
         with self.assertRaises(AccessError):
-            Timesheet.create({"employee_id": self.colleague.id, "date": date(2026, 4, 3), "hours": 1})
+            Timesheet.create(
+                {"employee_id": self.colleague.id, "date": date(2026, 4, 3), "hours": 1}
+            )
         with self.assertRaises(AccessError):
             self.colleague_ts.with_user(self.nurse).note = "not mine"
         with self.assertRaises(AccessError):
@@ -88,9 +102,7 @@ class TestAccess(TransactionCase):
     # ------------------------------------------------------------------
 
     def test_head_sees_own_department_only(self):
-        self.assertEqual(
-            self._timesheets(self.head).search([]), self.own_ts | self.colleague_ts
-        )
+        self.assertEqual(self._timesheets(self.head).search([]), self.own_ts | self.colleague_ts)
         self.assertEqual(self._budgets(self.head).search([]), self.ward_budget)
         data = self._budgets(self.head).get_chart_data(self.ward_budget.id)
         self.assertEqual(data["spent"], 250.0)
@@ -113,7 +125,9 @@ class TestAccess(TransactionCase):
 
     def test_finance_sees_everything(self):
         self.assertEqual(
-            self._timesheets(self.finance).search([("id", "in", (self.own_ts | self.colleague_ts | self.stranger_ts).ids)]),
+            self._timesheets(self.finance).search(
+                [("id", "in", (self.own_ts | self.colleague_ts | self.stranger_ts).ids)]
+            ),
             self.own_ts | self.colleague_ts | self.stranger_ts,
         )
         data = self._budgets(self.finance).get_chart_data(self.other_budget.id)
