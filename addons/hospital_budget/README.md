@@ -1,46 +1,176 @@
 # Hospital Budget
 
-Production-ready Odoo 19 module that keeps the payroll budget of every hospital
-department up to date in real time.
+Модуль Odoo 19: фонд оплати праці лікарні по відділеннях. Персонал і турнікети вносять таймшити, бюджет відділення в будь-який момент показує витрачене, залишок і відсоток використання, а дашборд оновлюється в реальному часі.
 
-## How it works
+Цей документ - для розробника, який підтримуватиме модуль. Чому прийнято ті чи інші рішення, детальніше в `DECISIONS.md` у корені репозиторію; знайдені і виправлені проблеми - в `REVIEW.md`.
 
-- A **budget** belongs to a department and a period and has a planned amount.
-- Staff log **timesheets**; each one is costed with the employee's hourly rate.
-- The spent amount of the budget is updated **instantly** with every timesheet, so
-  reading the budget never requires an aggregation.
-- A timesheet that does not fit into the remaining budget is rejected, so a budget
-  can never be overspent.
+## Моделі
 
-## Concurrency
+`hospital.budget` - бюджет відділення на період (`models/hospital_budget.py`):
+- `department_id`, `date_from`, `date_to`, `amount` (план);
+- `spent_amount`, `remaining_amount`, `usage_percent`, `timesheet_count` - обчислюються, у базі не зберігаються (див. нижче);
+- `exhausted_notified` - чи вже сповіщено фінвідділ про вичерпання.
 
-Hundreds of timesheets per minute are no problem. When two timesheets update the
-same budget at the same moment, the update is retried automatically (see
-`_increment_budget`), so the user never sees a concurrency error.
+Бюджети одного відділення не можуть перекриватися за датами (`_check_overlap`), дата початку не пізніша за дату кінця.
 
-## Real-time dashboard
+`hospital.timesheet` - таймшит (`models/hospital_timesheet.py`):
+- `employee_id`, `date` (за замовчуванням - сьогодні в часовому поясі користувача), `hours` (більше 0, не більше 24);
+- `hourly_rate`, `department_id`, `budget_id`, `cost` - збережені обчислювані поля, див. нижче;
+- `external_id` - id події турнікета, унікальний.
 
-**Hospital Budget → Budget Dashboard** shows the cumulative spending of a budget
-against the plan. Updates are pushed over websockets, there is no polling. The
-updates are only sent to finance managers.
+`hr.employee.hospital_hourly_rate` - погодинна ставка співробітника.
 
-## Turnstile integration
+## Як рахується бюджет
 
-`POST /hospital/api/timesheets` imports batches of turnstile events. The import is
-idempotent: an event that was already imported is ignored thanks to the unique
-constraint on `external_id`.
+**Вартість таймшиту** = години x ставка. Ставка і відділення фіксуються, коли таймшит вноситься:
+- `hourly_rate` залежить лише від `employee_id`. Змінили ставку співробітника - старі таймшити не перераховуються. Змінили співробітника в таймшиті - береться ставка нового.
+- `department_id` - відділення з версії співробітника (`hr.version`), що діяла на дату таймшиту. Перевели співробітника - його старі таймшити лишаються в старому відділенні.
+- `budget_id` - бюджет цього відділення, період якого містить дату таймшиту.
 
-## Security
+Обидва поля - збережені обчислювані, тож Odoo рахує їх від імені системи: медсестра створює свій таймшит, хоча ставок і версій співробітників не бачить.
 
-- Staff see and edit only their own timesheets.
-- Department heads see the budget and the timesheets of their department.
-- Finance managers see everything.
-- Hourly rates are only visible to HR.
+Коли бюджет створюють або змінюють його дати чи відділення, таймшити перепризначаються (`_reassign_timesheets`): таймшит, внесений до появи бюджету, до нього прив'яжеться, а таймшит, що випав з нового періоду, - відв'яжеться.
 
-## Tests
+**Витрачене не зберігається.** `spent_amount` - це сума `cost` таймшитів бюджету, яку `_compute_spending` рахує одним запитом на всі бюджети на екрані. Окремого лічильника немає, тому витрачене не може розійтися з таймшитами - ні після виправлення годин, ні після видалення.
 
-```bash
-odoo -d <db> -i hospital_budget --test-tags /hospital_budget --stop-after-init
+**Чому так під паралельним навантаженням.** Таймшит пише лише свій рядок у `hospital_timesheet` і не чіпає рядок бюджету. Сотні таймшитів одного бюджету під час перезмінки не чекають один одного і не дають помилок серіалізації. Це перевіряє `tests/test_concurrency.py`: дві справжні транзакції одночасно пишуть у той самий бюджет.
+
+Щоб по витраченому можна було фільтрувати (Overspent), сортувати і підсумовувати в групах, та сама формула описана в SQL (`_field_to_sql`), а пошук будується з неї (`_search_spending`).
+
+## Вичерпаний бюджет
+
+Таймшит понад план **приймається**. Фінвідділ (група Finance Manager) отримує одне повідомлення в чатері бюджету - воно приходить в Inbox.
+
+- Вичерпано, коли витрачено >= план.
+- Перевірка виконується після коміту, в окремій транзакції (`_schedule_exhaustion_check` -> `_check_exhaustion`): так вона бачить таймшити всіх паралельних транзакцій.
+- "Один раз" забезпечує один SQL `UPDATE`, який сам рахує суму, порівнює з планом і перемикає `exhausted_notified` лише при зміні стану. Повідомляє той, кому UPDATE повернув рядок.
+- Якщо бюджет знову має запас (видалили таймшит, збільшили план), прапорець скидається, і наступне вичерпання знову дає повідомлення.
+- Cron "Hospital Budget: notify exhausted budgets" раз на 10 хвилин повторює перевірку - на випадок, якщо сервер упав між комітом і перевіркою.
+
+## Турнікети
+
+`POST /hospital/api/timesheets` (JSON-RPC, автентифікація сесією користувача - `/web/session/authenticate`):
+
+```json
+{"jsonrpc": "2.0", "method": "call",
+ "params": {"entries": [{"event_id": "T-1042", "badge": "0042", "date": "2026-11-26", "hours": 8}]}}
 ```
 
-The test suite covers the whole module, including concurrent timesheets.
+Відповідь:
+
+```json
+{"created": 1, "skipped": 0, "failed": 0, "errors": []}
+```
+
+- `badge` - поле Badge ID (`barcode`) на картці співробітника.
+- Подія, яка вже є в базі, або повтор у тій самій пачці -> `skipped`. Повторна пачка ніколи не завершується помилкою і не створює дублікатів; дві однакові пачки одночасно - другу вставку зупиняє unique на `external_id`.
+- Невалідний запис (невідомий бейдж, години поза межами, неповний запис) -> `errors` з `event_id` і причиною; решта пачки імпортується.
+- Уся пачка - одна транзакція; при конфлікті Odoo сам повторює запит.
+- Імпортувати може лише користувач з групи **Turnstile Integration** (admin у ній є); іншим - AccessError. Співробітників за бейджем контролер шукає і таймшити створює через `sudo()` - після перевірки групи.
+
+## Оновлення в реальному часі
+
+Коли таймшит створюють, змінюють чи видаляють, `_notify_budgets` шле в шину Odoo повідомлення `hospital_budget/updated` з `budget_id` - лише групі фінвідділу і завідувачу відділення бюджету. Ці канали веб-клієнт слухає сам (свої групи і свій партнер), тож медсестра повідомлень не отримує. Повідомлення відправляється після коміту.
+
+Дашборд (`static/src/dashboard/`, меню Hospital Budget -> Budget Dashboard):
+- отримавши повідомлення про бюджет, який зараз показано, перезавантажує дані через `get_chart_data`;
+- таймерів немає;
+- пачку повідомлень об'єднує: поки один запит виконується, нові лише позначають "оновити ще раз";
+- при закритті знімає підписку і знищує графік (`onWillUnmount`).
+
+`get_chart_data` працює з правами користувача: чужий бюджет -> AccessError.
+
+## Хто що бачить
+
+| | Таймшити | Бюджети | Ставки |
+|---|---|---|---|
+| Співробітник (base.group_user) | свої: бачить, вносить, виправляє, видаляє | не бачить | лише свою (у своїх таймшитах) |
+| Завідувач (group_budget_head) | свого відділення + свої | свого відділення, лише читання | колег свого відділення (у таймшитах) |
+| Фінвідділ (group_budget_manager) | усі | усі, змінює | усі (у таймшитах) |
+| Turnstile Integration | імпорт через API | - | - |
+
+Завідувач - це користувач, прив'язаний до співробітника, який вказаний керівником відділення (`hr.department.manager_id`). Правила - у `security/hospital_budget_security.xml`; таймшит не можна "віддати" іншому співробітнику або в інше відділення - після зміни співробітника чи дати права перевіряються ще раз. Ставку на картці співробітника бачить лише HR.
+
+## Розгортання
+
+```bash
+docker compose up -d --build
+```
+
+- `odoo-init` створює базу `hospital` і встановлює модуль, потім завершується; `odoo` стартує після нього. Повторний `up` безпечний.
+- Інтерфейс: http://localhost:8080 (nginx), логін `admin` / `admin`.
+- Odoo працює лише з базою `hospital` (`db_name`, `dbfilter` в `config/odoo.conf`), менеджер баз вимкнено.
+- `odoo-init` лише встановлює модуль. Після змін у моделях, вʼю чи правах:
+
+```bash
+docker compose run --rm --no-deps odoo odoo -u hospital_budget --stop-after-init
+docker compose restart odoo
+```
+
+- Почати з чистої бази: `docker compose down -v`, потім `up`.
+- Що було зламано в розгортанні і як виправлено - `DEPLOY.md`.
+
+## Тести
+
+```bash
+docker compose up -d --wait db
+docker compose exec db dropdb -U odoo --if-exists hospital_test
+docker compose run --rm --no-deps odoo odoo -d hospital_test --db-filter='^hospital_test$' \
+    -i hospital_budget --test-tags /hospital_budget --stop-after-init --http-port 8169 --workers 0
+```
+
+Наприкінці - `0 failed, 0 error(s) of 30 tests`. Кожен прапорець потрібен:
+- `dropdb` - на вже існуючій тестовій базі `-i` нічого не робить і запускається 0 тестів;
+- `--no-deps` - інакше спершу запуститься `odoo-init`;
+- `--db-filter` - інакше тести HttpCase підуть у базу `hospital`;
+- `--workers 0` - HttpCase потребує однопроцесного сервера.
+
+У Git Bash на Windows перед командою потрібен `MSYS_NO_PATHCONV=1`, інакше тег `/hospital_budget` перетвориться на шлях.
+
+Файли:
+- `test_hospital_budget.py` - бюджет, ставка і відділення, валідація, пошук/сортування, вичерпання, дашборд;
+- `test_concurrency.py` - дві справжні транзакції в один бюджет (BaseCase; дані комітяться і прибираються після тесту);
+- `test_access.py` - хто що бачить;
+- `test_turnstile.py` - API турнікетів (HttpCase).
+
+Повідомлення про вичерпання в тестах перевіряється прямим викликом `_check_exhaustion()`: тести не комітять, тож перевірка після коміту там не виконується.
+
+## Стрес-скрипт
+
+`tools/stress_timesheets.py` (лише стандартна бібліотека Python) проти бази `hospital` через nginx:
+
+```bash
+python tools/stress_timesheets.py --db hospital --mode rpc --threads 20 --count 300
+python tools/stress_timesheets.py --db hospital --mode batch --threads 10 --count 500
+```
+
+- `rpc` - потоки створюють таймшити по одному, як медсестри наприкінці зміни;
+- `batch` - потоки шлють пачки в API турнікетів і частину пачок надсилають повторно.
+
+Наприкінці скрипт порівнює витрачене бюджету із сумою таймшитів (`drift` має бути 0), а для `batch` - втрачені й продубльовані події (мають бути 0).
+
+Відтворити "довге збереження під час перезмінки": `hold_budget_lock` тримає рядок бюджету заблокованим 5 хвилин.
+
+```bash
+docker compose exec odoo odoo shell -d hospital
+>>> env["hospital.budget"].browse(BUDGET_ID).hold_budget_lock()
+```
+
+і паралельно `python tools/stress_timesheets.py --budget BUDGET_ID` (бюджет має покривати дні 1-28 поточного місяця). Таймшити не чекають на блокування, бо в рядок бюджету не пишуть.
+
+## Лінтери
+
+```bash
+npm ci
+pip install pre-commit
+pre-commit install
+pre-commit run --all-files
+```
+
+ruff (лінтер і форматер), codespell, ESLint. Набір правил і чому саме такий - у `pyproject.toml`, `eslint.config.js` і `DECISIONS.md`. CI (`.github/workflows/ci.yml`) запускає те саме і тести модуля.
+
+## Відомі обмеження
+
+- Перекриття бюджетів перевіряється лише на Python: два одночасні створення можуть обидва пройти (REVIEW.md, п.3).
+- При оновленні з попередньої версії старі таймшити отримують поточну ставку - історії ставок не було (REVIEW.md, п.6). Правила доступу раніше були в `noupdate`, тож на існуючій базі їх треба оновити міграцією (REVIEW.md, п.11).
+- Стрес-скрипт використовує XML-RPC, який Odoo 19 позначає застарілим (приберуть в Odoo 22).
