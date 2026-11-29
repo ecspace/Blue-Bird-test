@@ -267,7 +267,10 @@ class HospitalBudget(models.Model):
                      RETURNING b.id, b.exhausted_notified
                         """,
                         tuple(self.ids),
-                    )
+                    ),
+                    # a collision with a concurrent check is expected and
+                    # handled below: do not log it as an error
+                    log_exceptions=False,
                 )
                 changed = self.env.cr.fetchall()
         except errors.SerializationFailure:

@@ -22,6 +22,13 @@
         <field name="comment">Manages every budget and sees every timesheet.</field>
     </record>
 
+    <!-- Technical group of the account the turnstile integration logs in with -->
+    <record id="group_turnstile" model="res.groups">
+        <field name="name">Turnstile Integration</field>
+        <field name="user_ids" eval="[(4, ref('base.user_admin'))]"/>
+        <field name="comment">May import the timesheets of every employee through /hospital/api/timesheets. Grants nothing else.</field>
+    </record>
+
     <data noupdate="1">
 
         <!-- Staff: only their own timesheets -->
