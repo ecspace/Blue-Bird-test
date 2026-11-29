@@ -3,16 +3,16 @@ import time
 
 from odoo import _, api, fields, models
 from odoo.exceptions import ValidationError
+from odoo.tools import SQL
 
 _logger = logging.getLogger(__name__)
 
-
 class HospitalBudget(models.Model):
-    """Payroll budget of a hospital department for a period.
-
-    The spent amount is maintained incrementally by the timesheets, so the
-    current state of the budget is always available instantly, without
-    aggregating thousands of timesheet lines on every read.
+    """    The spent amount is not stored: it is the sum of the costs of the budget's
+    timesheets, computed when the budget is read. It is therefore exact after
+    any create, correction or deletion of timesheets, and timesheets never
+    write to the budget row, so concurrent timesheets do not block each other
+    on it.
     """
 
     _name = "hospital.budget"
@@ -29,15 +29,21 @@ class HospitalBudget(models.Model):
     )
     currency_id = fields.Many2one(related="company_id.currency_id")
     amount = fields.Monetary(string="Planned Amount", required=True, tracking=True)
-    spent_amount = fields.Monetary(string="Spent", readonly=True, copy=False)
+        # compute_sudo: the totals do not depend on which timesheets the reader
+    # may see - a department head sees the full spending of their budget.
+    spent_amount = fields.Monetary(
+        string="Spent", compute="_compute_spending", compute_sudo=True
+    )
     remaining_amount = fields.Monetary(
-        string="Remaining", compute="_compute_remaining_amount", store=True
+        string="Remaining",
+        compute="_compute_spending",
+        compute_sudo=True,
     )
     usage_percent = fields.Float(
-        string="Usage (%)", compute="_compute_remaining_amount", store=True, aggregator="avg"
+        string="Usage (%)", compute="_compute_spending", compute_sudo=True
     )
     timesheet_ids = fields.One2many("hospital.timesheet", "budget_id", string="Timesheets")
-    timesheet_count = fields.Integer(compute="_compute_timesheet_count", store=True)
+    timesheet_count = fields.Integer(compute="_compute_spending", compute_sudo=True)
     last_activity = fields.Datetime(readonly=True, copy=False)
 
     _date_check = models.Constraint(
@@ -45,18 +51,42 @@ class HospitalBudget(models.Model):
         "The start date of a budget must be before its end date.",
     )
 
-    @api.depends("amount", "spent_amount")
-    def _compute_remaining_amount(self):
-        for budget in self:
-            budget.remaining_amount = budget.amount - budget.spent_amount
-            budget.usage_percent = (
-                budget.spent_amount / budget.amount * 100 if budget.amount else 0.0
+    @api.depends("amount", "timesheet_ids.cost")
+    def _compute_spending(self):
+        """Sum the timesheets of all budgets in self with a single query."""
+        totals = {
+            budget.id: (spent, count)
+            for budget, spent, count in self.env["hospital.timesheet"]._read_group(
+                [("budget_id", "in", self._origin.ids)],
+                groupby=["budget_id"],
+                aggregates=["cost:sum", "__count"],
             )
-
-    @api.depends("timesheet_ids")
-    def _compute_timesheet_count(self):
+        }
         for budget in self:
-            budget.timesheet_count = len(budget.timesheet_ids)
+            spent, count = totals.get(budget._origin.id, (0.0, 0))
+            budget.spent_amount = spent
+            budget.timesheet_count = count
+            budget.remaining_amount = budget.amount - spent
+            budget.usage_percent = spent / budget.amount * 100 if budget.amount else 0.0
+
+    def _field_to_sql(self, alias, field_expr, query=None):
+        """SQL for the computed spending fields, so they can be searched,
+        sorted and summed in grouped lists like stored fields.
+
+        Same formula as _compute_spending: the sum of the costs of the
+        budget's timesheets. A correlated subquery on the indexed budget_id.
+        """
+        if field_expr in ("spent_amount", "remaining_amount"):
+            self.env["hospital.timesheet"].flush_model(["budget_id", "cost"])
+            spent = SQL(
+                "(SELECT COALESCE(SUM(t.cost), 0)"
+                " FROM hospital_timesheet t WHERE t.budget_id = %s)",
+                SQL.identifier(alias, "id"),
+            )
+            if field_expr == "spent_amount":
+                return spent
+            return SQL("(%s - %s)", SQL.identifier(alias, "amount"), spent)
+        return super()._field_to_sql(alias, field_expr, query)
 
     @api.constrains("department_id", "date_from", "date_to")
     def _check_overlap(self):

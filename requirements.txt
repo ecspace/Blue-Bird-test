@@ -1,1 +1,1 @@
-tenacity==8.5.0
+# hospital_budget has no Python dependencies beyond Odoo itself

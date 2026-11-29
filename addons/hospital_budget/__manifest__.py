@@ -8,7 +8,6 @@ Hospital Budget
 * Payroll budgets per hospital department and period
 * Staff timesheets are costed with the employee's hourly rate
 * The spent amount of a budget is updated instantly with every timesheet
-* Safe under heavy concurrent load thanks to automatic retries
 * Turnstile integration: batch import endpoint
 * Real-time spending chart over websockets
     """,
@@ -16,7 +15,6 @@ Hospital Budget
     "category": "Human Resources",
     "license": "LGPL-3",
     "depends": ["hr", "mail", "bus", "web"],
-    "external_dependencies": {"python": ["tenacity"]},
     "data": [
         "security/hospital_budget_security.xml",
         "security/ir.model.access.csv",

@@ -1,19 +1,18 @@
-import logging
-
-from psycopg2 import OperationalError
-from tenacity import retry, retry_if_exception_type, stop_after_attempt, wait_fixed
-
 from odoo import _, api, fields, models
 from odoo.exceptions import ValidationError
-
-_logger = logging.getLogger(__name__)
 
 # Bus channel the dashboards listen to
 BUDGET_CHANNEL = "hospital_budget"
 
 
 class HospitalTimesheet(models.Model):
-    """Hours worked by a staff member, costed against the department budget."""
+    """Hours worked by a staff member, costed against the department budget.
+
+    The cost, the department and therefore the budget are fixed when the
+    timesheet is entered. The timesheet never writes to its budget: the budget
+    sums its timesheets when it is read (see hospital.budget._compute_spending),
+    so concurrent timesheets do not compete for the budget row.
+    """
 
     _name = "hospital.timesheet"
     _description = "Hospital Timesheet"
@@ -25,10 +24,17 @@ class HospitalTimesheet(models.Model):
         index=True,
         default=lambda self: self.env.user.employee_id,
     )
-    department_id = fields.Many2one(related="employee_id.department_id", store=True)
+    department_id = fields.Many2one(
+        "hr.department",
+        compute="_compute_department_id",
+        store=True,
+        index=True,
+    )
     date = fields.Date(required=True, default=fields.Date.today())
     hours = fields.Float(required=True)
-    hourly_rate = fields.Float(related="employee_id.hospital_hourly_rate", string="Hourly Rate")
+    hourly_rate = fields.Float(
+        string="Hourly Rate", compute="_compute_hourly_rate", store=True
+    )
     budget_id = fields.Many2one(
         "hospital.budget", compute="_compute_budget_id", store=True, index=True
     )
@@ -54,8 +60,39 @@ class HospitalTimesheet(models.Model):
     # ------------------------------------------------------------------
     # Computes
     # ------------------------------------------------------------------
+    # Stored computed fields are computed as superuser (compute_sudo defaults
+    # to store), so staff without HR rights can create their own timesheets
+    # even though they cannot read rates or employee versions.
 
-    @api.depends("employee_id.department_id", "date")
+    @api.depends("employee_id")
+    def _compute_hourly_rate(self):
+        """Rate in force when the timesheet is entered (spec 2).
+
+        Depends on employee_id only, NOT on employee_id.hospital_hourly_rate:
+        a later rate change must not re-cost old timesheets. Correcting the
+        hours keeps the original rate; changing the employee takes the rate
+        of the new employee.remaining_amount
+        """
+        for timesheet in self:
+            timesheet.hourly_rate = timesheet.employee_id.hospital_hourly_rate
+
+    @api.depends("employee_id", "date")
+    def _compute_department_id(self):
+        """Department of the employee on the timesheet date (spec 3).
+
+        Taken from the employee version valid on that date and frozen: moving
+        the employee to another department later does not move old timesheets
+        to another budget.
+        """
+        for timesheet in self:
+            employee = timesheet.employee_id
+            if employee and timesheet.date:
+                version = employee._get_version(timesheet.date)
+                timesheet.department_id = version.department_id or employee.department_id
+            else:
+                timesheet.department_id = False
+
+    @api.depends("department_id", "date")
     def _compute_budget_id(self):
         for timesheet in self:
             timesheet.budget_id = self.env["hospital.budget"].search(
@@ -92,73 +129,39 @@ class HospitalTimesheet(models.Model):
     def create(self, vals_list):
         for vals in vals_list:
             self._check_hours_value(vals.get("hours"))
-
         timesheets = super().create(vals_list)
-        for timesheet in timesheets:
-            if timesheet.budget_id:
-                timesheet._apply_to_budget(timesheet.cost)
+        self._notify_budgets(timesheets.budget_id)
         return timesheets
 
     def write(self, vals):
         if "hours" in vals:
             self._check_hours_value(vals["hours"])
-
+        budgets_before = self.budget_id
         res = super().write(vals)
-        # Keep the budget in sync when the hours are corrected
-        if "hours" in vals:
-            for timesheet in self.filtered("budget_id"):
-                timesheet._apply_to_budget(timesheet.cost)
+        # a correction may move the timesheet to another budget: refresh both
+        self._notify_budgets(budgets_before | self.budget_id)
+        return res
+
+    def unlink(self):
+        budgets = self.budget_id
+        res = super().unlink()
+        self._notify_budgets(budgets)
         return res
 
     # ------------------------------------------------------------------
-    # Budget synchronisation
+    # Real-time notifications
     # ------------------------------------------------------------------
 
-    def _apply_to_budget(self, amount):
-        """Add ``amount`` to the budget of the timesheet and notify the dashboards."""
-        self.ensure_one()
-        budget = self.budget_id.sudo()
-        if budget.remaining_amount < amount:
-            raise ValidationError(
-                _(
-                    "The budget %(budget)s cannot cover the timesheet of %(employee)s.",
-                    budget=budget.name,
-                    employee=self.employee_id.name,
-                )
-            )
-        self._increment_budget(budget, amount)
-        self.env["bus.bus"]._sendone(
-            BUDGET_CHANNEL,
-            "hospital_budget/updated",
-            {
-                "budget_id": budget.id,
-                "spent": budget.spent_amount,
-                "remaining": budget.remaining_amount,
-                "employee": self.employee_id.name,
-                "hours": self.hours,
-                "hourly_rate": self.hourly_rate,
-                "cost": amount,
-            },
-        )
+    @api.model
+    def _notify_budgets(self, budgets):
+        """Tell the open dashboards which budgets changed.
 
-    @retry(
-        retry=retry_if_exception_type(OperationalError),
-        stop=stop_after_attempt(3),
-        wait=wait_fixed(0.2),
-        reraise=True,
-    )
-    def _increment_budget(self, budget, amount):
-        """Increment the spent amount of ``budget`` by ``amount``.
-
-        Several timesheets may update the same budget at the same time, and
-        PostgreSQL then raises a serialization error. The update is flushed
-        right away and retried a few times, so concurrent timesheets never
-        fail.
+        Only the budget id is sent: the dashboard reloads the chart itself,
+        with the access rights of its user. bus.bus stores the notification
+        on commit and sends it after the commit, so a rolled-back timesheet is
+        never announced.
         """
-        budget.write(
-            {
-                "spent_amount": budget.spent_amount + amount,
-                "last_activity": fields.Datetime.now(),
-            }
-        )
-        budget.flush_recordset()
+        for budget in budgets:
+            self.env["bus.bus"]._sendone(
+                BUDGET_CHANNEL, "hospital_budget/updated", {"budget_id": budget.id}
+            )
