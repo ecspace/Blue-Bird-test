@@ -83,6 +83,37 @@ class TestTurnstileImport(HttpCase):
             self._timesheets(["E-4", "E-5", "E-6", "E-7"]).mapped("external_id"), ["E-4"]
         )
 
+    @mute_logger("odoo.addons.hospital_budget.controllers.turnstile")
+    def test_malformed_entries_do_not_reject_the_batch(self):
+        result = self._post(
+            "turnstile",
+            [
+                self._entry("M-1"),
+                self._entry("M-2", hours=None),
+                self._entry("M-3", hours="8"),
+                self._entry("M-4", day="2026-13-45"),
+                {**self._entry("M-5"), "date": 20260501},
+                self._entry(""),
+            ],
+        )
+        self.assertEqual(result["created"], 1)
+        self.assertEqual(
+            [error["error"] for error in result["errors"]],
+            [
+                "hours must be a number",
+                "hours must be a number",
+                "date must be a string YYYY-MM-DD",
+                "date must be a string YYYY-MM-DD",
+                "event_id is empty",
+            ],
+        )
+
+    def test_missing_entries_is_a_readable_error(self):
+        self.authenticate("turnstile", "turnstile")
+        with self.assertRaises(JsonRpcException) as error:
+            self.make_jsonrpc_request(ROUTE, {})
+        self.assertIn("UserError", str(error.exception))
+
     def test_plain_user_cannot_import(self):
         with self.assertRaises(JsonRpcException) as error:
             self._post("plain_nurse", [self._entry("E-8")])

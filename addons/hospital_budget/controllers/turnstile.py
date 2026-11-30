@@ -2,7 +2,7 @@ import logging
 
 from psycopg2 import errors
 
-from odoo import _, http
+from odoo import _, fields, http
 from odoo.exceptions import AccessError, UserError
 from odoo.http import request
 
@@ -11,11 +11,37 @@ _logger = logging.getLogger(__name__)
 ENTRY_KEYS = ("event_id", "badge", "date", "hours")
 
 
+def parse_entry(entry):
+    """Check one turnstile entry and return (event_id, badge, date, hours).
+
+    Raises ValueError with a message the integration can act on: a broken
+    device must get "hours must be a number", not a Python error.
+    """
+    if not isinstance(entry, dict) or any(key not in entry for key in ENTRY_KEYS):
+        raise ValueError(f"missing keys, expected {', '.join(ENTRY_KEYS)}")
+    event_id = str(entry["event_id"] if entry["event_id"] is not None else "").strip()
+    if not event_id:
+        raise ValueError("event_id is empty")
+    badge = str(entry["badge"] if entry["badge"] is not None else "").strip()
+    if not badge:
+        raise ValueError("badge is empty")
+    hours = entry["hours"]
+    if isinstance(hours, bool) or not isinstance(hours, int | float):
+        raise ValueError("hours must be a number")
+    if not isinstance(entry["date"], str):
+        raise ValueError("date must be a string YYYY-MM-DD")
+    try:
+        day = fields.Date.to_date(entry["date"])
+    except ValueError:
+        raise ValueError("date must be a string YYYY-MM-DD") from None
+    return event_id, badge, day, hours
+
+
 class TurnstileController(http.Controller):
     """Endpoint used by the turnstile integration to push worked hours."""
 
     @http.route("/hospital/api/timesheets", type="jsonrpc", auth="user", methods=["POST"])
-    def import_timesheets(self, entries, **kwargs):
+    def import_timesheets(self, entries=None, **kwargs):
         """Import a batch of turnstile events.
 
         Each entry looks like::
@@ -51,14 +77,14 @@ class TurnstileController(http.Controller):
 
         valid = []
         for entry in entries:
-            if not isinstance(entry, dict) or any(key not in entry for key in ENTRY_KEYS):
-                fail(entry, f"missing keys, expected {', '.join(ENTRY_KEYS)}")
-            else:
-                valid.append(entry)
+            try:
+                valid.append((entry, *parse_entry(entry)))
+            except ValueError as error:
+                fail(entry, str(error))
 
-        event_ids = {str(entry["event_id"]) for entry in valid}
+        event_ids = {event_id for _entry, event_id, _badge, _day, _hours in valid}
         seen = set(Timesheet.search([("external_id", "in", list(event_ids))]).mapped("external_id"))
-        badges = {str(entry["badge"]) for entry in valid}
+        badges = {badge for _entry, _event_id, badge, _day, _hours in valid}
         employees = {
             employee.barcode: employee
             for employee in request.env["hr.employee"]
@@ -66,30 +92,32 @@ class TurnstileController(http.Controller):
             .search([("barcode", "in", list(badges))])
         }
 
-        for entry in valid:
-            event_id = str(entry["event_id"])
+        for entry, event_id, badge, day, hours in valid:
             if event_id in seen:  # already imported, or twice in this batch
                 result["skipped"] += 1
                 continue
-            employee = employees.get(str(entry["badge"]))
+            employee = employees.get(badge)
             if not employee:
-                fail(entry, f"unknown badge {entry['badge']}")
+                fail(entry, f"unknown badge {badge}")
                 continue
             try:
                 with request.env.cr.savepoint():
                     Timesheet.create(
                         {
                             "employee_id": employee.id,
-                            "date": entry["date"],
-                            "hours": entry["hours"],
+                            "date": day,
+                            "hours": hours,
                             "external_id": event_id,
                         }
                     )
             except errors.UniqueViolation:
                 # the same event was committed by a concurrent request
                 result["skipped"] += 1
-            except (UserError, ValueError, TypeError) as error:
+            except UserError as error:
                 fail(entry, str(error))
+            except errors.IntegrityError:
+                # a database check refused the entry: reject it, not the batch
+                fail(entry, "rejected by the database")
             else:
                 result["created"] += 1
             seen.add(event_id)
