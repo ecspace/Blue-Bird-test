@@ -68,15 +68,13 @@
 Потрібні Docker, Python 3.12+ і Node.js 20+.
 
 ```bash
-docker compose build
-docker compose up -d
-
-# база з модулем
-docker compose run --rm odoo odoo -d hospital -i hospital_budget --stop-after-init
+# база hospital з модулем створюється автоматично (сервіс odoo-init)
+docker compose up -d --build
 # інтерфейс: http://localhost:8080, логін admin / admin
 
-# тести модуля в окремій базі
-docker compose run --rm odoo odoo -d hospital_test -i hospital_budget \
+# тести модуля в окремій базі (dropdb - інакше повторний запуск прожене 0 тестів)
+docker compose exec db dropdb -U odoo --if-exists hospital_test
+docker compose run --rm --no-deps odoo odoo -d hospital_test -i hospital_budget \
     --test-tags /hospital_budget --stop-after-init --http-port 8169 --workers 0
 
 # навантаження на базу hospital
@@ -84,10 +82,20 @@ python tools/stress_timesheets.py --db hospital --mode rpc --threads 20 --count 
 python tools/stress_timesheets.py --db hospital --mode batch --threads 10 --count 500
 
 # лінтери
-npm install
+npm ci
 pip install pre-commit
 pre-commit install
 pre-commit run --all-files
 ```
 
+У Git Bash на Windows перед командою тестів потрібен `MSYS_NO_PATHCONV=1`.
+
 Щоб подивитися на модуль очима медсестри, створіть користувача без адмінських прав і прив'яжіть його до картки співробітника.
+
+## Що зроблено
+
+- `DEPLOY.md` - що було зламано в розгортанні;
+- `REVIEW.md` - знайдені проблеми (таблиця на початку), де, як відтворити, що виправлено;
+- `DECISIONS.md` - рішення там, де ТЗ не дає відповіді, конкурентність, лінтери;
+- `addons/hospital_budget/README.md` - документація для розробника;
+- `AI_LOG.md` - де ШІ помилявся.
