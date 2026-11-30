@@ -22,10 +22,16 @@
 
 Що було: після старту з нуля відкривався менеджер баз, бази hospital не було.
 Як знайшов: docker compose down -v і up -d; у README установка модуля - окремий ручний крок.
-Що змінив: сервіс odoo-init у docker-compose.yml встановлює модуль у базу hospital, odoo стартує після нього; в odoo.conf db_name і dbfilter, щоб працювала одна база.
+Що змінив: сервіс odoo-init у docker-compose.yml встановлює модуль у базу hospital, odoo стартує після нього; в odoo.conf db_name - Odoo показує лише цю базу.
+
+5. Попередження про http_interface
+
+Що було: при кожному старті Odoo попереджав, що в Odoo 20 http_interface за замовчуванням стане 127.0.0.1.
+Як знайшов: лог старту.
+Що змінив: odoo.conf - http_interface = 0.0.0.0, щоб nginx і надалі досягав Odoo по мережі compose.
 
 Примітка: odoo-init не оновлює вже встановлений модуль. Після змін у коді:
-  docker compose run --rm odoo odoo -u hospital_budget --stop-after-init
+  docker compose run --rm --no-deps odoo odoo -u hospital_budget --stop-after-init
   docker compose restart odoo
 
 Перевірка:

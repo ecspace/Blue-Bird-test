@@ -29,11 +29,9 @@ jobs:
       - name: Run the module tests
         # --no-deps: do not start the odoo-init service (it would install the
         #   module in the "hospital" database first)
-        # --db-filter: odoo.conf serves only "hospital"; HttpCase tests must
-        #   reach the test database
         # --workers 0: HttpCase needs the threaded server (no prefork)
         # Odoo exits with a non-zero code when a test fails
         run: >
-          docker compose run --rm --no-deps odoo odoo -d test --db-filter='^test$'
+          docker compose run --rm --no-deps odoo odoo -d test
           -i hospital_budget --test-tags /hospital_budget
           --stop-after-init --http-port 8169 --workers 0
