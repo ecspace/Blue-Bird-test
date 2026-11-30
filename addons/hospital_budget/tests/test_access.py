@@ -111,6 +111,15 @@ class TestAccess(TransactionCase):
         gate.with_user(self.head).hours = 3  # the head corrects the gate
         self.assertEqual(gate.hours, 3)
 
+    def test_nobody_sets_rate_or_cost_directly(self):
+        """The web client never sends computed fields, but RPC could."""
+        for user in (self.nurse, self.head):
+            with self.subTest(user=user.login), self.assertRaises(UserError):
+                self.own_ts.with_user(user).write({"hourly_rate": 5000})
+            with self.subTest(user=user.login), self.assertRaises(UserError):
+                self.own_ts.with_user(user).write({"cost": 123456})
+        self.assertEqual(self.own_ts.cost, 100.0)
+
     def test_staff_cannot_hand_a_timesheet_to_someone_else(self):
         with self.assertRaises(AccessError):
             self.own_ts.with_user(self.nurse).employee_id = self.colleague

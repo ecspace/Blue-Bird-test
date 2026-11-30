@@ -4,6 +4,11 @@ from odoo.exceptions import UserError, ValidationError
 # Bus notification the dashboards listen to
 BUDGET_UPDATED = "hospital_budget/updated"
 
+# Computed from the employee, the date and the hours. The web client never
+# sends them (they are readonly), but RPC could: a direct write would let
+# anyone set their own rate or cost.
+COMPUTED_FIELDS = {"hourly_rate", "department_id", "budget_id", "company_id", "cost"}
+
 
 class HospitalTimesheet(models.Model):
     """Hours worked by a staff member, costed against the department budget.
@@ -170,14 +175,22 @@ class HospitalTimesheet(models.Model):
 
     @api.model_create_multi
     def create(self, vals_list):
+        # the default (the user's own employee) is applied later, in super()
+        default_employee = self.default_get(["employee_id"]).get("employee_id")
         for vals in vals_list:
             self._check_hours_value(vals.get("hours"))
+            if not vals.get("employee_id", default_employee):
+                raise ValidationError(
+                    _("Choose an employee: your user is not linked to an employee card.")
+                )
         self._check_external_ids(vals_list)
         timesheets = super().create(vals_list)
         self._notify_budgets(timesheets.budget_id)
         return timesheets
 
     def write(self, vals):
+        if not self.env.su and COMPUTED_FIELDS & vals.keys():
+            raise UserError(_("The rate, cost, department and budget of a timesheet are computed."))
         self._check_turnstile_edit(vals)
         if "hours" in vals:
             self._check_hours_value(vals["hours"])
