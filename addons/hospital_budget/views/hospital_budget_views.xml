@@ -48,7 +48,6 @@
                             <field name="spent_amount"/>
                             <field name="remaining_amount"/>
                             <field name="usage_percent" widget="progressbar"/>
-                            <field name="last_activity"/>
                         </group>
                     </group>
                 </sheet>

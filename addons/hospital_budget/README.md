@@ -7,7 +7,7 @@
 ## Моделі
 
 `hospital.budget` - бюджет відділення на період (`models/hospital_budget.py`):
-- `department_id`, `date_from`, `date_to`, `amount` (план);
+- `department_id`, `date_from`, `date_to`, `amount` (план, не від'ємний);
 - `spent_amount`, `remaining_amount`, `usage_percent`, `timesheet_count` - обчислюються, у базі не зберігаються (див. нижче);
 - `exhausted_notified` - чи вже сповіщено фінвідділ про вичерпання.
 
@@ -16,7 +16,7 @@
 `hospital.timesheet` - таймшит (`models/hospital_timesheet.py`):
 - `employee_id`, `date` (за замовчуванням - сьогодні в часовому поясі користувача), `hours` (більше 0, не більше 24);
 - `hourly_rate`, `department_id`, `budget_id`, `cost` - збережені обчислювані поля, див. нижче;
-- `external_id` - id події турнікета, унікальний.
+- `external_id` - id події турнікета, унікальний (повтор через ORM - ValidationError, одночасні вставки зупиняє unique-обмеження в базі).
 
 `hr.employee.hospital_hourly_rate` - погодинна ставка співробітника.
 
@@ -70,7 +70,7 @@
 
 ## Оновлення в реальному часі
 
-Коли таймшит створюють, змінюють чи видаляють, `_notify_budgets` шле в шину Odoo повідомлення `hospital_budget/updated` з `budget_id` - лише групі фінвідділу і завідувачу відділення бюджету. Ці канали веб-клієнт слухає сам (свої групи і свій партнер), тож медсестра повідомлень не отримує. Повідомлення відправляється після коміту.
+Коли таймшит створюють, змінюють чи видаляють, `_notify_budgets` шле в шину Odoo повідомлення `hospital_budget/updated` з `budget_id` - лише групі фінвідділу і завідувачам відділення бюджету (у тому ж розумінні, що й у правах доступу, див. нижче). Ці канали веб-клієнт слухає сам (свої групи і свій партнер), тож медсестра повідомлень не отримує. Повідомлення відправляється після коміту.
 
 Дашборд (`static/src/dashboard/`, меню Hospital Budget -> Budget Dashboard):
 - отримавши повідомлення про бюджет, який зараз показано, перезавантажує дані через `get_chart_data`;
@@ -89,7 +89,7 @@
 | Фінвідділ (group_budget_manager) | усі | усі, змінює | усі (у таймшитах) |
 | Turnstile Integration | імпорт через API | - | - |
 
-Завідувач - це користувач, прив'язаний до співробітника, який вказаний керівником відділення (`hr.department.manager_id`). Правила - у `security/hospital_budget_security.xml`; таймшит не можна "віддати" іншому співробітнику або в інше відділення - після зміни співробітника чи дати права перевіряються ще раз. Ставку на картці співробітника бачить лише HR.
+Завідувач - користувач групи Department Head, який є керівником відділення (`hr.department.manager_id`) або працює в ньому (`department_id` його співробітника). Правила - у `security/hospital_budget_security.xml`; таймшит не можна "віддати" іншому співробітнику або в інше відділення - після зміни співробітника чи дати права перевіряються ще раз. Ставку на картці співробітника бачить лише HR.
 
 ## Розгортання
 
@@ -99,7 +99,7 @@ docker compose up -d --build
 
 - `odoo-init` створює базу `hospital` і встановлює модуль, потім завершується; `odoo` стартує після нього. Повторний `up` безпечний.
 - Інтерфейс: http://localhost:8080 (nginx), логін `admin` / `admin`.
-- Odoo працює лише з базою `hospital` (`db_name`, `dbfilter` в `config/odoo.conf`), менеджер баз вимкнено.
+- Odoo працює лише з базою `hospital` (`db_name` в `config/odoo.conf`), менеджер баз вимкнено.
 - `odoo-init` лише встановлює модуль. Після змін у моделях, вʼю чи правах:
 
 ```bash
@@ -115,15 +115,16 @@ docker compose restart odoo
 ```bash
 docker compose up -d --wait db
 docker compose exec db dropdb -U odoo --if-exists hospital_test
-docker compose run --rm --no-deps odoo odoo -d hospital_test --db-filter='^hospital_test$' \
+docker compose run --rm --no-deps odoo odoo -d hospital_test \
     -i hospital_budget --test-tags /hospital_budget --stop-after-init --http-port 8169 --workers 0
 ```
 
-Наприкінці - `0 failed, 0 error(s) of 30 tests`. Кожен прапорець потрібен:
+Наприкінці - `0 failed, 0 error(s) of 34 tests`. Кожен прапорець потрібен:
 - `dropdb` - на вже існуючій тестовій базі `-i` нічого не робить і запускається 0 тестів;
 - `--no-deps` - інакше спершу запуститься `odoo-init`;
-- `--db-filter` - інакше тести HttpCase підуть у базу `hospital`;
 - `--workers 0` - HttpCase потребує однопроцесного сервера.
+
+Без `--no-deps` теж працює, лише спершу запуститься `odoo-init`.
 
 У Git Bash на Windows перед командою потрібен `MSYS_NO_PATHCONV=1`, інакше тег `/hospital_budget` перетвориться на шлях.
 
@@ -131,7 +132,8 @@ docker compose run --rm --no-deps odoo odoo -d hospital_test --db-filter='^hospi
 - `test_hospital_budget.py` - бюджет, ставка і відділення, валідація, пошук/сортування, вичерпання, дашборд;
 - `test_concurrency.py` - дві справжні транзакції в один бюджет (BaseCase; дані комітяться і прибираються після тесту);
 - `test_access.py` - хто що бачить;
-- `test_turnstile.py` - API турнікетів (HttpCase).
+- `test_turnstile.py` - API турнікетів (HttpCase);
+- `test_web_form.py` - той самий HTTP-запит onchange, що й веб-форма таймшиту, від імені медсестри (HttpCase).
 
 Повідомлення про вичерпання в тестах перевіряється прямим викликом `_check_exhaustion()`: тести не комітять, тож перевірка після коміту там не виконується.
 

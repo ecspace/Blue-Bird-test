@@ -1,11 +1,8 @@
 from datetime import date
 
-from psycopg2 import IntegrityError
-
 from odoo.exceptions import UserError
 from odoo.tests import TransactionCase, new_test_user, tagged
 from odoo.tests.common import freeze_time
-from odoo.tools import mute_logger
 
 
 @tagged("post_install", "-at_install")
@@ -193,7 +190,7 @@ class TestHospitalBudget(TransactionCase):
                 "external_id": "T-1",
             }
         )
-        with mute_logger("odoo.sql_db"), self.assertRaises(IntegrityError), self.cr.savepoint():
+        with self.assertRaises(UserError):
             self.env["hospital.timesheet"].create(
                 {
                     "employee_id": self.employee.id,
@@ -202,6 +199,20 @@ class TestHospitalBudget(TransactionCase):
                     "external_id": "T-1",
                 }
             )
+
+    def test_budget_amount_cannot_be_negative(self):
+        with self.assertRaises(UserError):
+            self.env["hospital.budget"].create(
+                {
+                    "name": "Negative",
+                    "department_id": self.cardiology.id,
+                    "date_from": date(2031, 1, 1),
+                    "date_to": date(2031, 12, 31),
+                    "amount": -100.0,
+                }
+            )
+        with self.assertRaises(UserError):
+            self.budget.amount = -1
 
     # ------------------------------------------------------------------
     # Search, sort, group on the computed spending

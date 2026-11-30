@@ -1,5 +1,6 @@
 from odoo.tests import HttpCase, new_test_user, tagged
 from odoo.tests.common import JsonRpcException
+from odoo.tools import mute_logger
 
 ROUTE = "/hospital/api/timesheets"
 
@@ -64,6 +65,7 @@ class TestTurnstileImport(HttpCase):
         self.assertEqual((result["created"], result["skipped"]), (1, 1))
         self.assertEqual(len(self._timesheets(["E-3"])), 1)
 
+    @mute_logger("odoo.addons.hospital_budget.controllers.turnstile")
     def test_invalid_entries_are_reported_and_do_not_reject_the_batch(self):
         result = self._post(
             "turnstile",

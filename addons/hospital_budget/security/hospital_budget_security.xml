@@ -37,11 +37,12 @@
         <field name="groups" eval="[(4, ref('base.group_user'))]"/>
     </record>
 
-    <!-- Department heads: the timesheets of their department -->
+    <!-- Department heads: the timesheets of their department - the one they
+         manage (manager_id) or the one they work in -->
     <record id="rule_hospital_timesheet_department" model="ir.rule">
         <field name="name">Hospital timesheet: department of the head</field>
         <field name="model_id" ref="model_hospital_timesheet"/>
-        <field name="domain_force">[('department_id.manager_id.user_id', '=', user.id)]</field>
+        <field name="domain_force">['|', ('department_id.manager_id.user_id', '=', user.id), ('department_id', 'in', user.employee_ids.department_id.ids)]</field>
         <field name="groups" eval="[(4, ref('group_budget_head'))]"/>
     </record>
 
@@ -52,11 +53,11 @@
         <field name="groups" eval="[(4, ref('group_budget_manager'))]"/>
     </record>
 
-    <!-- Department heads: the budget of their department -->
+    <!-- Department heads: the budget of their department (same definition) -->
     <record id="rule_hospital_budget_department" model="ir.rule">
         <field name="name">Hospital budget: department of the head</field>
         <field name="model_id" ref="model_hospital_budget"/>
-        <field name="domain_force">[('department_id.manager_id.user_id', '=', user.id)]</field>
+        <field name="domain_force">['|', ('department_id.manager_id.user_id', '=', user.id), ('department_id', 'in', user.employee_ids.department_id.ids)]</field>
         <field name="groups" eval="[(4, ref('group_budget_head'))]"/>
     </record>
 

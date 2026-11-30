@@ -63,6 +63,10 @@ class HospitalBudget(models.Model):
         "the budget has room again, so the next exhaustion is notified again.",
     )
 
+    _amount_positive = models.Constraint(
+        "CHECK(amount >= 0)",
+        "The planned amount of a budget cannot be negative.",
+    )
     _date_check = models.Constraint(
         "CHECK(date_from <= date_to)",
         "The start date of a budget must be before its end date.",
@@ -153,15 +157,24 @@ class HospitalBudget(models.Model):
         if date_from and date_to and date_from > date_to:
             raise ValidationError(_("The start date of a budget must be before its end date."))
 
+    @api.model
+    def _check_amount(self, amount):
+        """Same reason as _check_hours_value: readable error before the DB CHECK."""
+        if amount is not None and amount < 0:
+            raise ValidationError(_("The planned amount of a budget cannot be negative."))
+
     @api.model_create_multi
     def create(self, vals_list):
         for vals in vals_list:
             self._check_dates_order(vals.get("date_from"), vals.get("date_to"))
+            self._check_amount(vals.get("amount"))
         budgets = super().create(vals_list)
         budgets._reassign_timesheets()
         return budgets
 
     def write(self, vals):
+        if "amount" in vals:
+            self._check_amount(vals["amount"])
         if "date_from" in vals or "date_to" in vals:
             for budget in self:
                 self._check_dates_order(

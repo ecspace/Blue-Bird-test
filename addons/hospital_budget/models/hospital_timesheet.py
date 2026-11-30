@@ -1,5 +1,5 @@
 from odoo import _, api, fields, models
-from odoo.exceptions import ValidationError
+from odoo.exceptions import UserError, ValidationError
 
 # Bus notification the dashboards listen to
 BUDGET_UPDATED = "hospital_budget/updated"
@@ -128,6 +128,42 @@ class HospitalTimesheet(models.Model):
         if hours is not None and not 0 < hours <= 24:
             raise ValidationError(_("Hours must be between 0 and 24."))
 
+    def _check_turnstile_edit(self, fnames=None):
+        """Staff may not change or delete what the turnstiles recorded.
+
+        The hours of a turnstile event come from the gate, not from the
+        employee: only the department head and finance may correct them.
+        ``fnames``: the fields being written; None for a deletion.
+        """
+        if self.env.su or self.env.user.has_group("hospital_budget.group_budget_head"):
+            return
+        if fnames is not None and not {"employee_id", "date", "hours", "external_id"} & set(fnames):
+            return
+        if self.filtered("external_id"):
+            raise UserError(
+                _(
+                    "Timesheets recorded by the turnstiles can only be corrected "
+                    "by the department head or finance."
+                )
+            )
+
+    @api.model
+    def _check_external_ids(self, vals_list):
+        """A turnstile event can be imported only once.
+
+        Readable error for server-side callers (the DB unique constraint would
+        raise a raw psycopg2 error). The constraint still guards concurrent
+        inserts, which the turnstile controller handles. sudo: the duplicate
+        may belong to a timesheet the caller cannot read.
+        """
+        event_ids = [vals["external_id"] for vals in vals_list if vals.get("external_id")]
+        if not event_ids:
+            return
+        if len(event_ids) != len(set(event_ids)) or self.sudo().search_count(
+            [("external_id", "in", event_ids)], limit=1
+        ):
+            raise ValidationError(_("This turnstile event has already been imported."))
+
     # ------------------------------------------------------------------
     # CRUD
     # ------------------------------------------------------------------
@@ -136,11 +172,13 @@ class HospitalTimesheet(models.Model):
     def create(self, vals_list):
         for vals in vals_list:
             self._check_hours_value(vals.get("hours"))
+        self._check_external_ids(vals_list)
         timesheets = super().create(vals_list)
         self._notify_budgets(timesheets.budget_id)
         return timesheets
 
     def write(self, vals):
+        self._check_turnstile_edit(vals)
         if "hours" in vals:
             self._check_hours_value(vals["hours"])
         budgets_before = self.budget_id
@@ -155,6 +193,7 @@ class HospitalTimesheet(models.Model):
         return res
 
     def unlink(self):
+        self._check_turnstile_edit()
         budgets = self.budget_id
         res = super().unlink()
         self._notify_budgets(budgets)
@@ -169,7 +208,7 @@ class HospitalTimesheet(models.Model):
         """Tell the open dashboards which budgets changed (spec 7).
 
         The notification goes only to the users who may see the budget
-        (spec 8): the finance group and the head of the budget's department.
+        (spec 8): the finance group and the heads of the budget's department.
         Every web client is already subscribed to the channels of its groups
         and of its partner, so no extra channel is needed. Only the budget id
         is sent: the dashboard reloads the chart itself, with the access
@@ -179,10 +218,16 @@ class HospitalTimesheet(models.Model):
         (spec 5).
         """
         finance = self.env.ref("hospital_budget.group_budget_manager")
+        head_group = self.env.ref("hospital_budget.group_budget_head")
         # sudo: staff saving a timesheet may not read who heads the department
         for budget in budgets.sudo():
             message = {"budget_id": budget.id}
             finance._bus_send(BUDGET_UPDATED, message)
-            head = budget.department_id.manager_id.user_id.partner_id
-            head._bus_send(BUDGET_UPDATED, message)
+            # heads as the access rules define them: the department's manager
+            # and head-group members working in the department
+            department = budget.department_id
+            heads = department.manager_id.user_id | department.member_ids.user_id.filtered(
+                lambda user: head_group in user.all_group_ids
+            )
+            heads.partner_id._bus_send(BUDGET_UPDATED, message)
         budgets._schedule_exhaustion_check()

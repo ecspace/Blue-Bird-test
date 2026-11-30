@@ -1,6 +1,6 @@
 from datetime import date
 
-from odoo.exceptions import AccessError
+from odoo.exceptions import AccessError, UserError
 from odoo.tests import TransactionCase, new_test_user, tagged
 
 
@@ -93,6 +93,24 @@ class TestAccess(TransactionCase):
         with self.assertRaises(AccessError):
             self.colleague_ts.with_user(self.nurse).unlink()
 
+    def test_staff_cannot_change_turnstile_timesheets(self):
+        gate = self.env["hospital.timesheet"].create(
+            {
+                "employee_id": self.nurse_employee.id,
+                "date": date(2026, 4, 5),
+                "hours": 4,
+                "external_id": "GATE-1",
+            }
+        )
+        as_nurse = gate.with_user(self.nurse)
+        with self.assertRaises(UserError):
+            as_nurse.hours = 12
+        with self.assertRaises(UserError):
+            as_nurse.unlink()
+        as_nurse.note = "left earlier, see the head"  # a comment is fine
+        gate.with_user(self.head).hours = 3  # the head corrects the gate
+        self.assertEqual(gate.hours, 3)
+
     def test_staff_cannot_hand_a_timesheet_to_someone_else(self):
         with self.assertRaises(AccessError):
             self.own_ts.with_user(self.nurse).employee_id = self.colleague
@@ -108,6 +126,18 @@ class TestAccess(TransactionCase):
         self.assertEqual(data["spent"], 250.0)
         with self.assertRaises(AccessError):
             self._budgets(self.head).get_chart_data(self.other_budget.id)
+
+    def test_head_who_works_in_a_department_without_managing_it(self):
+        """A head is the manager of the department or a head-group member
+        working in it: both readings of "head of the department" work."""
+        other_head = new_test_user(
+            self.env, login="acc_head_other", groups="hospital_budget.group_budget_head"
+        )
+        self.env["hr.employee"].create(
+            {"name": "Other head", "department_id": self.other.id, "user_id": other_head.id}
+        )
+        self.assertEqual(self._budgets(other_head).search([]), self.other_budget)
+        self.assertEqual(self._timesheets(other_head).search([]), self.stranger_ts)
 
     def test_head_cannot_change_budgets_or_other_departments(self):
         with self.assertRaises(AccessError):
