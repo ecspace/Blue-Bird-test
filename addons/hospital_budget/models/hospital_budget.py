@@ -265,14 +265,15 @@ class HospitalBudget(models.Model):
                     SQL(
                         """
                         UPDATE hospital_budget b
-                           SET exhausted_notified = s.spent >= b.amount
+                           SET exhausted_notified = s.spent > 0 AND s.spent >= b.amount
                           FROM (SELECT b2.id, COALESCE(SUM(t.cost), 0) AS spent
                                   FROM hospital_budget b2
                              LEFT JOIN hospital_timesheet t ON t.budget_id = b2.id
                                  WHERE b2.id IN %s
                               GROUP BY b2.id) s
                          WHERE b.id = s.id
-                           AND b.exhausted_notified IS DISTINCT FROM (s.spent >= b.amount)
+                           AND b.exhausted_notified
+                               IS DISTINCT FROM (s.spent > 0 AND s.spent >= b.amount)
                      RETURNING b.id, b.exhausted_notified
                         """,
                         tuple(self.ids),

@@ -200,6 +200,17 @@ class TestHospitalBudget(TransactionCase):
                 }
             )
 
+    def test_hourly_rate_cannot_be_negative(self):
+        with self.assertRaises(UserError):
+            self.employee.hospital_hourly_rate = -100
+
+    def test_timesheet_without_employee_is_a_readable_error(self):
+        lonely = new_test_user(self.env, login="no_employee", groups="base.group_user")
+        with self.assertRaises(UserError):
+            self.env["hospital.timesheet"].with_user(lonely).create(
+                {"date": date(2026, 3, 9), "hours": 8}
+            )
+
     def test_budget_amount_cannot_be_negative(self):
         with self.assertRaises(UserError):
             self.env["hospital.budget"].create(
@@ -267,6 +278,19 @@ class TestHospitalBudget(TransactionCase):
         self.budget.amount = 1000.0  # exhausted again: new message
         self.budget._check_exhaustion()
         self.assertEqual(len(self._exhaustion_messages()), 2)
+
+    def test_empty_budget_with_zero_plan_is_not_reported(self):
+        zero = self.env["hospital.budget"].create(
+            {
+                "name": "Zero plan",
+                "department_id": self.surgery.id,
+                "date_from": date(2028, 1, 1),
+                "date_to": date(2028, 12, 31),
+                "amount": 0.0,
+            }
+        )
+        zero._check_exhaustion()
+        self.assertFalse(zero.exhausted_notified)
 
     def test_exhausted_budget_still_accepts_timesheets(self):
         self._timesheet(10)

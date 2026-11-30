@@ -1,4 +1,5 @@
-from odoo import fields, models
+from odoo import _, api, fields, models
+from odoo.exceptions import ValidationError
 
 
 class HrEmployee(models.Model):
@@ -13,3 +14,9 @@ class HrEmployee(models.Model):
         tracking=True,
         help="Gross hourly rate used to cost the hospital timesheets of the employee.",
     )
+
+    @api.constrains("hospital_hourly_rate")
+    def _check_hospital_hourly_rate(self):
+        for employee in self:
+            if employee.hospital_hourly_rate < 0:
+                raise ValidationError(_("The hourly rate cannot be negative."))
