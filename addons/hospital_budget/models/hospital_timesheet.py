@@ -83,7 +83,7 @@ class HospitalTimesheet(models.Model):
         Depends on employee_id only, NOT on employee_id.hospital_hourly_rate:
         a later rate change must not re-cost old timesheets. Correcting the
         hours keeps the original rate; changing the employee takes the rate
-        of the new employee.remaining_amount
+        of the new employee.
         """
         for timesheet in self:
             timesheet.hourly_rate = timesheet.employee_id.hospital_hourly_rate
